@@ -3,5 +3,8 @@ node_modules/
 dist/
 .npm-src/
 cmem/local/
+# Open review findings and the "Review complete:" record (workspace review standard, letter H37 (b)):
+# never on GitHub.
+cmem/review-issues.md
 .test-tmp/
 .claude/settings.local.json
