@@ -1,6 +1,6 @@
 # The compatibility gate (workspace letter H6, built 2026-10-12)
 
-🔒 Binding (owner, 2026-09-20; workspace `../../cmem/layout-and-packaging.md` § "The compatibility
+🔒 Binding (owner, 2026-09-20; workspace `../../workspace/cmem/layout-and-packaging.md` § "The compatibility
 gate"): "backward compatible" is a gate result, never a judgment made at bump time.
 
 ## What runs where

@@ -1,10 +1,12 @@
 # CLAUDE.md — universal-wasm-loader (pointer)
 
-> **At session start, and before each new work item, read `../../cmem/workspace-correspondence.md`**
-> (every row whose "to" names this repo, or whose subject touches the work), then the letter it
-> points to in `../../cmem/handoffs.md` (owner, 2026-10-26; was handoffs-first). The workspace
-> session (`../../cmem/INDEX.md`) reviews across the sibling repos and reports there; nothing is ever
-> written into this repo from outside. (owner directive, 2026-09-20)
+> **At session start, and before each new work item, read
+> `../../workspace/cmem/workspace-correspondence.md`** (every line whose "to" names this repo, or
+> whose subject touches the work), then that item's file in `../../workspace/cmem/letters/` (owner,
+> 2026-10-26; the workspace moved into its own repository on 2026-11-19, letters H41 / H42). An
+> answer is one bullet appended under `## Answers` in the item's file. The workspace session
+> (`../../workspace/cmem/INDEX.md`) reviews across the sibling repos and reports there; nothing is
+> ever written into this repo from outside. (owner directive, 2026-09-20)
 
 **All project memory lives in [`cmem/`](cmem/INDEX.md).** Start at `cmem/INDEX.md`; what is left
 to do is [`cmem/open-work.md`](cmem/open-work.md). This file is only the pointer (the pre-2026-10-12
@@ -29,7 +31,9 @@ The JS/TS **reference implementation** of the Universal WASM Loader, published t
    and publishes — `cmem/release.md`). `jsr.json` is the one manifest. Publishing
    still runs `deno publish` in CI.
 2. **Every bump is gated** (`cmem/compat-gate.md`): the surface floor and the previous tag's tests;
-   an intended API change re-baselines `api-surface.json` in its OWN commit first.
+   an intended API change re-baselines `api-surface.json` in its OWN commit first. `bump` and
+   `release` also refuse a version with no review record (`cmem/release.md`), and five reviews are
+   required before every release (`cmem/review-process.md`; "review" is the owner's word for them).
 3. **Nothing is pushed, tagged or published unless the owner says so.** Commit messages go through a
    file (`git commit -F`), never a heredoc. Rules: `cmem/working-rules.md`.
 

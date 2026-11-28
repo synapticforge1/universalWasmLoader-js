@@ -43,6 +43,17 @@ skipped). Still not exercised on GitHub: a re-run of THIS workflow (each job's s
 
 ## An entry's shape (since 2026-11-13, letter H35)
 
+⚠️ **The standard behind this section was replaced on 2026-11-17 (letter H37); the tooling was
+not.** The final standard requires FIVE reviews before every release (basic, hardening, licensing,
+security, privacy), recorded as one `Review complete: <commit>` line in the gitignored
+`cmem/review-issues.md`, with every gate run locally and CI only publishing
+([review-process.md](review-process.md)). What `bump`, `release` and `publish.yml` enforce today
+is still the two paragraphs described below (`scripts/release-record.ts`); replacing that check
+with a review gate, and taking the tests out of CI, is H37 (d) / (e), open
+([open-work.md](open-work.md)). Until that lands, a release has to meet BOTH: the five reviews
+complete under the final standard, and the two paragraphs below written so the present tooling
+passes. Slots U1–U5 above describe the tooling as it is.
+
 Written BEFORE the bump, merged into `main` with the release notes; the run's facts are added
 after the release. The two review paragraphs are REQUIRED and machine-checked (`bun run reviews
 X.Y.Z`): each starts with its bold name, names the rounds and says "empty round" for the round

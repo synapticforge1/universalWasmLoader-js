@@ -103,8 +103,8 @@ since 2026-10-13 ([linting.md](linting.md)).
 
 `jsr.json` version is the package version (since 2026-10-12; `deno.json` before). 🔒 **Since
 2026-11-10, the owner's order (workspace letter H33):** `bun run bump <level>` (the level is
-required) runs the compatibility gate ([compat-gate.md](compat-gate.md)) and commits `bump to
-vX.Y.Z`; `bun run release` checks everything it can locally and pushes `main` ONLY; `publish.yml`
+required) checks the review record ([release.md](release.md) § "An entry's shape"), runs the
+compatibility gate ([compat-gate.md](compat-gate.md)) and commits `bump to vX.Y.Z`; `bun run release` checks everything it can locally and pushes `main` ONLY; `publish.yml`
 on that push runs `checks` → CI makes the tag → the GitHub Release page from the tag → JSR ∥ npm
 with OIDC provenance, both read back. Nothing is tagged from a machine. Slot by slot, what was
 measured and what is still to measure: [release.md](release.md) § "How a release runs"; every
