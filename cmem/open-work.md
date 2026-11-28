@@ -1,6 +1,7 @@
 # Open work — universal-wasm-loader
 
-Re-derived 2026-11-07, after the 2.0.0 release (each item measured that day, not carried over).
+Re-derived 2026-11-07, after the 2.0.0 release (each item measured that day, not carried over);
+the items dated later were added or re-read on their own dates, the newest on 2026-11-27.
 Details live in the linked files; this file only lists what is still open, then one line per item
 closed recently with the commit that closed it.
 
@@ -28,19 +29,24 @@ closed recently with the commit that closed it.
 - **Other workspace letters waiting for this repo** (read 2026-11-24, none started):
   - H38: the memory guide (`cmem/STATE.md`, a router `INDEX.md`, size limits, `check-cmem.ts`).
   - H39: test per engine; one `host.ts` for every OS call, its gate and its `--self-check`.
-  - H41 / H42: the workspace moved to `../../workspace/cmem/`, one file per item in `letters/`;
-    this repo's `CLAUDE.md` and `INDEX.md` still point at `../../cmem/`.
-  - H43: scratch space is bounded and cleaned by its session; record the rule here.
+  - H41 / H42: the workspace moved to `../../workspace/cmem/`, one file per item in `letters/`.
+    Pointers updated 2026-11-27 (`CLAUDE.md`, `working-rules.md`, `compat-gate.md`); left as
+    written: the held ★ copy's source line in `best-practices.md`. Not yet answered in the letters.
+  - H43: recorded 2026-11-27 as Tooling rule 12 in `working-rules.md`; the scratchpad and the
+    assistant's memory folder were emptied the same day. Not yet answered in the letter.
   - C49: wasmtk's history was rewritten again; re-stamp `tests/fixtures.json` and `fixtures.md`
     to `5ea819768c21…` (same tree), then the nine ports copy the stamp from here.
 - **Bun 1.4.5 is installed on the dev machine** (measured 2026-11-27); the workflow pins, the CI
   matrix name and the notes still say 1.4.4. Tooling rule 10 moves them together, gate first.
 - **Efficiency review: no benchmark is committed** (optional under the standard).
-- 🗓️ **OWNER — two SPEC readings need a ruling** ([spec-4.0.0.md](spec-4.0.0.md) § Port
-  readings, 2026-11-13): (1) -dotnet and -go refuse a wrong-typed host callback at LOAD, by its
-  static signature, where § 4 says "when WASM calls the import"; (2) a void accessor on a non-void
-  export is refused by -zig and discarded by -c and -v, under one § 4 sentence. Recommended: allow
-  both in a SPEC 4.0.2 clarification; no port changes. Nothing in SPEC.md was changed.
+- 🗓️ **OWNER — three SPEC readings need a ruling** ([spec-4.0.0.md](spec-4.0.0.md) § Port
+  readings; workspace item C47): (1) -dotnet and -go refuse a wrong-typed host callback at LOAD,
+  by its static signature, where § 4 says "when WASM calls the import"; (2) a void accessor on a
+  non-void export is refused by -zig and discarded by -c and -v, under one § 4 sentence; (3) -go
+  takes any Go integer kind, range-checked, for `s32` / `s64`, where § 4 and this reference are
+  exact-kind (first answered "accepted" in error, corrected 2026-11-27). Recommended for (1) and
+  (2): allow both in a SPEC 4.0.2 clarification, no port changes; (3) is a real choice between
+  allowing it and -go narrowing. Nothing in SPEC.md was changed.
 - **§ 8 has no `s64` or `f32` PARAMETER** (found by loader-zig, 2026-11-08): no fixture can catch
   a port that narrows or widens one. A new fixture comes from one `wasmtk modc` run and a re-stamp
   that all ten loaders copy ([fixtures.md](fixtures.md)) — the owner's to schedule.
@@ -81,6 +87,13 @@ closed recently with the commit that closed it.
 
 ## Closed recently (one line each; the record is in the linked file)
 
+- 2026-11-27 — **memory re-derived before the drive left the dev machine**: workspace pointers
+  moved to `../../workspace/cmem/`; the scratch rule (H43) recorded; `release.md` says the tooling
+  still enforces the replaced standard's record; the wrong answer to loader-go's reading corrected
+  in [spec-4.0.0.md](spec-4.0.0.md) (three rulings open, not two). The one note held outside the
+  project (the assistant's memory folder) was moved into the private `cmem/local/`.
+- 2026-11-24 — **H37 in part** (`f7dc2e1`): the slot file rewritten for the final review standard,
+  the gitignored issues file, the seven review words → [review-process.md](review-process.md).
 - 2026-11-13 — **H35** (the review standard, with its three addenda: "efficiency review", the
   nesting tiers, one class at a time): the four words in `working-rules.md`, this repo's slots in
   [review-process.md](review-process.md), and `bump` / `release` / `publish.yml` refusing a version
@@ -88,7 +101,8 @@ closed recently with the commit that closed it.
   self-test in CI's gates, 8 mutants caught). Also re-measured for H19 / C36: a blob-level scan of
   all 104 commits finds no machine path — no purge needed here.
 - 2026-11-13 — **the ports' readings of SPEC 4.0.0 answered** (-dotnet, -go, -zig, -v; unanswered
-  since 2026-11-08): five accepted against SPEC.md's text, two left for the owner (above) →
+  since 2026-11-08): five accepted against SPEC.md's text, two left for the owner (🔁 corrected
+  2026-11-27: four accepted, three for the owner — above) →
   [spec-4.0.0.md](spec-4.0.0.md) § Port readings.
 - 2026-11-10 — **2.0.3 released, the first release in the owner's order** (`15388fd`, run
   42849918410: checks → CI tag → page → JSR ∥ npm, all green; OIDC from a `main` push works for

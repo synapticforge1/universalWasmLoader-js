@@ -1,8 +1,9 @@
 # Working rules — the checklist for every change
 
 Rules, not lessons (the lessons are [best-practices.md](best-practices.md)). The workspace floor is
-`../../cmem/working-rules.md`; where this file is silent, the floor applies. Written 2026-10-12
-(letter H6).
+`../../workspace/cmem/working-rules.md` and, for the numbered Tooling rules, `tooling-rules.md`
+beside it (the workspace moved into its own repository on 2026-11-19, letters H41 / H42); where
+this file is silent, the floor applies. Written 2026-10-12 (letter H6).
 
 ## Git
 
@@ -73,6 +74,15 @@ Rules, not lessons (the lessons are [best-practices.md](best-practices.md)). The
     `check-browser.ts`'s "measured 2026-10-12 with Bun 1.4.3") stays until that test is re-run.
     1.4.4 everywhere, measured 2026-11-09.
 
+12. 🔒 **Scratch space is bounded and cleaned by the session that used it** (owner, 2026-11-19,
+    letter H43, workspace Tooling rule 15). Throwaway files go only in the session's own scratchpad
+    folder, never another temp location; 200 MB per session folder. A one-time script is deleted
+    after its run, a reviewer's folder when its round is triaged, and "commit" ends with an empty
+    scratchpad. 🔒 **Project data lives in the project folder, nowhere else:** notes, results and
+    state go in `cmem/` (private ones in the gitignored `cmem/local/`), never only in scratch or
+    in the assistant's per-project memory folder; a fact found outside is copied in and the
+    outside copy removed. A scratch path is a machine fact and is never written in a tracked file.
+
 ## Boundaries
 
 - **Never write into a sibling repo.** Findings about a sibling go to the owner (and the workspace
@@ -87,7 +97,7 @@ Rules, not lessons (the lessons are [best-practices.md](best-practices.md)). The
   records the owner's own machine layout — a user profile, the project tree, other drives, scoop /
   AppData installs, scratchpad or session ids. Fine: repo- or sibling-relative paths, env vars,
   placeholders (`<repo-root>`), and a convention path that names nothing about one machine. A scan
-  hit is a CANDIDATE judged by that test. Full rule: `../../cmem/working-rules.md` § Records.
+  hit is a CANDIDATE judged by that test. Full rule: `../../workspace/cmem/working-rules.md` § Records.
 - **No secrets** (tokens, keys, passwords) in any committed file, commit message, package or issue.
 - **One maintainer contact address**, allowed only in a registry manifest's maintainer field, as
   the commit author/committer address, and in ONE committed `cmem/` contact note. This repo uses
