@@ -120,34 +120,20 @@ H34). When the owner says:
 Each command includes the one before it, and none goes further than its own word (a "commit"
 never pushes, a "push" never releases). This repo's own gate and merge rules apply at each step.
 
-## Owner commands: "review", "security review", "hardening review", "efficiency review"
+## Owner commands: the seven review words (owner, 2026-11-17, letter H37)
 
-🔒 Owner, 2026-11-12 / 13 (workspace `cmem/working-rules.md` Tooling rule 13, letter H35). ONE
-process in every project: the workspace's `../../cmem/review-process.md`; this repo's slots are
-[review-process.md](review-process.md). When the owner says:
+The standard is the workspace's `../../workspace/cmem/review-process.md` (final); this repo's slots
+are [review-process.md](review-process.md). It replaces the 2026-11-12 / 13 standard (letter H35).
 
-- **"review"** — a targeted agent code review (workspace § 2), in rounds.
-- **"security review"** — a security review (§ 3, the seven surfaces) AND the "review".
-- **"hardening review"** — a hardening review (§ 4, the seven axes) AND the "security review" AND
-  the "review".
-- **"efficiency review"** — OPTIONAL (§ 8): never required for a release, run only AFTER the
-  security and the hardening review, findings measured, and it never weakens one of their checks.
+- **"review"** runs the five required classes in order: basic, hardening, licensing, security, privacy.
+- **"basic review"**, **"hardening review"**, **"licensing review"**, **"security review"**,
+  **"privacy review"** run that class alone, through the same loop.
+- **"efficiency review"** is optional, never blocks a release, and runs BEFORE the five when it runs.
 
-The rules that bind every one of them:
+The loop: a first review, one agent per class in class order; the main agent triages, then fixes
+all accepted findings of one class together, class by class, with targeted tests; a NEW agent per
+class re-reviews the fixes only; the first empty re-review ends it, then the full suite runs once.
+Findings live in the git-ignored `cmem/review-issues.md`. Fixes are made on a local review branch,
+merged to `main` when the review is complete. A reviewing agent never commits, pushes or releases.
+All five are required before every release.
 
-- **Fresh, read-only reviewers** given the code, never the author's conclusions; 3–4 per round,
-  scopes that do not overlap; findings with a concrete scenario and measured severity (silent
-  wrong output > crash > loud refusal of correct work > cosmetic), each re-verified by a run
-  before anything changes.
-- 🔒 **The tiers nest** (owner, 2026-11-13): each round of a tier briefs reviewers for every layer
-  it includes; the round is empty only when all of them find nothing.
-- 🔒 **One class at a time** (owner, 2026-11-13: "fix one class of error at a time and retest for
-  that class of error then once cleared of that error type move to the next error class"): fix
-  the class, not the instance, with a test that fails without the fix; retest for THAT class with
-  fresh reviewers until a round finds none of it; then the next class.
-- **Rounds until a round finds nothing — then the review stops.** A review never commits, pushes
-  or releases.
-- 🔒 **A security review and a hardening review are required before every release**, each run to
-  its empty round on everything since the last release and recorded in that release's entry in
-  [release.md](release.md) BEFORE the bump. `bun run bump`, `bun run release` and `publish.yml`
-  refuse a version whose entry does not record both (`scripts/release-record.ts`).

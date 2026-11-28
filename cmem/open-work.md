@@ -6,34 +6,36 @@ closed recently with the commit that closed it.
 
 ## Open
 
-- **Review of `v2.0.3..HEAD`, round 1 done 2026-11-13: 14 findings, none fixed** (3 reviewers;
-  [review-process.md](review-process.md) § 9, classes A–F, each re-verified by a run). Next: the
-  owner chooses scope and order; then one class at a time — fix, a test that fails without it,
-  fresh reviewers on that class until a round finds none — and round 2 on the fixes. Worst first:
-  #7 (a wrong answer to loader-go's SPEC reading, also in ledger C47), #3 (a correctly written
-  review record that wraps "empty / round" is refused), #1–#2 (wordings and a fenced example that
-  pass the record check). These edits to `cmem/` are uncommitted until the owner's "commit".
-  **Paused 2026-11-13 (owner: "F first", then "pause here for today"), mid class F (#14), NOT yet
-  cleared:** the fixes so far were committed and pushed on the owner's "commit and push"
-  (2026-11-13, branch `review-r1-fixes`: `scripts/release-record.ts`, `check-release-record.ts`,
-  `bump.ts`) — pushed as work in progress, the class is NOT cleared. Four class-F retests each found more of the class (a
-  misleading hint; the self-test never running the script as a process; a silent exit 0 under
-  Node through a linked path; the `bump` / `release` callers untested), all fixed: self-test 68
-  checks, green on Bun, Deno, Node 22 and 26; 23 mutants caught; gate green, 73 tests. **Retest 5
-  was started and its result not read — on resuming, run a fresh class-F retest (same brief:
-  failure paths + whether the self-test catches a regression) until a round finds nothing, then
-  record #14 as cleared with the retest history and take the owner's next class** (recommended:
-  D, then A + B + C, then E). Queued, found on the way: **#15** — the old `isMain` comparison in
-  `compat.ts`, `surface.ts`, `github-release.ts`, `regen-fixtures.ts`, `npm/build.ts` does nothing
-  and exits 0 under Node through a linked path (always run by Bun today, so not exposed).
-- 🔒 **The next release needs a security review and a hardening review first** (owner,
-  2026-11-12, letter H35; [review-process.md](review-process.md)): none has been run under the
-  process yet. One "hardening review" on `v2.0.3..HEAD`, run to its empty round, is both (the
-  tiers nest); its record goes in the new version's entry in [release.md](release.md) before
-  `bun run bump`, which refuses without it. The `publish.yml` step that repeats the check is
-  unmeasured on GitHub until that release.
-- **Efficiency review: no benchmark is committed** (optional; [review-process.md](review-process.md)
-  § 8). The thresholds there (10 % time, 5 % size) are a session's proposal — the owner's to set.
+- **The first review under the FINAL standard is in progress** (owner: "review", 2026-11-24; letter
+  H37, [review-process.md](review-process.md)): five classes in order, branch `review-2026-11-24`,
+  findings in the git-ignored `cmem/review-issues.md` (`Review complete: none` until it ends).
+  Scope: the release as it would ship from HEAD, in full (the first review under the standard).
+  **Stopped 2026-11-27 (the project drive left the dev machine):** basic reported (R16–R24, not
+  triaged); hardening was interrupted before it reported and starts again; licensing, security and
+  privacy not started. The setup is UNCOMMITTED in the working tree of that branch.
+  The 2026-11-13 review ran under the standard H37 replaced; its open findings were moved to the
+  issues file as R1–R15 and its ledger is in [archive/](archive/review-process-2026-11-13.md).
+- ⚠️ **Never run `bun run reviews:selftest` from a git hook** (R14, on `main` since `d856f90`): with
+  `GIT_DIR` exported its git calls act on the REAL repository. Fix or delete with H37 (d).
+- **Letter H37, the rest of the adoption.** Done 2026-11-24: (a) the slot file, (b) the git-ignored
+  issues file, (c) open findings moved, (f) the seven review words. OPEN:
+  - (b) second half: no privacy gate script exists to check the issues file is untracked.
+  - (d) `scripts/release-record.ts` and its 68-check self-test implement the PREVIOUS standard's
+    record check; replace them with a review gate that reads `Review complete: <commit>`.
+  - (e) `ci.yml` and `publish.yml` still run tests; CI is to publish only. A changed release job is
+    rehearsed before it lands.
+  - (g) `cmem/platforms.md` and platform IDs on platform-specific settings.
+- **Other workspace letters waiting for this repo** (read 2026-11-24, none started):
+  - H38: the memory guide (`cmem/STATE.md`, a router `INDEX.md`, size limits, `check-cmem.ts`).
+  - H39: test per engine; one `host.ts` for every OS call, its gate and its `--self-check`.
+  - H41 / H42: the workspace moved to `../../workspace/cmem/`, one file per item in `letters/`;
+    this repo's `CLAUDE.md` and `INDEX.md` still point at `../../cmem/`.
+  - H43: scratch space is bounded and cleaned by its session; record the rule here.
+  - C49: wasmtk's history was rewritten again; re-stamp `tests/fixtures.json` and `fixtures.md`
+    to `5ea819768c21…` (same tree), then the nine ports copy the stamp from here.
+- **Bun 1.4.5 is installed on the dev machine** (measured 2026-11-27); the workflow pins, the CI
+  matrix name and the notes still say 1.4.4. Tooling rule 10 moves them together, gate first.
+- **Efficiency review: no benchmark is committed** (optional under the standard).
 - 🗓️ **OWNER — two SPEC readings need a ruling** ([spec-4.0.0.md](spec-4.0.0.md) § Port
   readings, 2026-11-13): (1) -dotnet and -go refuse a wrong-typed host callback at LOAD, by its
   static signature, where § 4 says "when WASM calls the import"; (2) a void accessor on a non-void
