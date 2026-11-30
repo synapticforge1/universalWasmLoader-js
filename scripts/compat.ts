@@ -18,10 +18,11 @@
  * `bun run bump` runs the same checks before it raises the version.
  */
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { isEntry } from "./is-entry.ts";
 import { render, type Surface, surfaceOf } from "./surface.ts";
 
 export type Kind = "patch" | "minor" | "major";
@@ -77,7 +78,7 @@ export function floorOf(old: Surface, cur: Surface): { floor: Kind; reasons: str
 }
 
 function git(args: string[]): string {
-  const r = spawnSync("git", args, { cwd: root, encoding: "utf8" });
+  const r = spawnSync("git", args, { cwd: root, encoding: "utf8", timeout: 120000 });
   if (r.status !== 0) throw new Error(`git ${args.join(" ")}: ${(r.stderr || r.error?.message || "").trim()}`);
   return r.stdout.trim();
 }
@@ -93,19 +94,38 @@ function extract(tag: string, dir: string): void {
   mkdirSync(dir, { recursive: true });
   const tar = join(dir, "tree.tar");
   git(["archive", "--format=tar", "-o", tar, tag]);
-  const r = spawnSync("tar", ["-xf", tar, "-C", dir], { encoding: "utf8" });
+  const r = spawnSync("tar", ["-xf", tar, "-C", dir], { encoding: "utf8", timeout: 120000 });
   if (r.status !== 0) throw new Error(`tar: ${r.stderr}`);
   rmSync(tar);
 }
 
+/**
+ * A work folder of this run's own under the git-ignored `.compat/` (inside the repo, so
+ * node_modules resolves). One fixed folder was shared by every run: two at once removed each
+ * other's tree, and one reported a false RED with exit 0 while the other crashed.
+ */
+function workDir(): string {
+  return join(root, ".compat", `${process.pid}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`);
+}
+
+/** Removes this run's folder, then `.compat/` itself when no other run is using it. */
+function removeWork(base: string): void {
+  rmSync(base, { recursive: true, force: true });
+  try {
+    rmdirSync(join(root, ".compat")); // fails, harmlessly, while another run's folder is there
+  } catch {
+    // another run is using it
+  }
+}
+
 /** Surface of a release tag, generated from its own tree. */
 export function surfaceAt(tag: string): Surface {
-  const dir = join(root, ".compat", "tag");
+  const base = workDir();
   try {
-    extract(tag, dir);
-    return surfaceOf(dir);
+    extract(tag, join(base, "tag"));
+    return surfaceOf(join(base, "tag"));
   } finally {
-    rmSync(join(root, ".compat"), { recursive: true, force: true });
+    removeWork(base);
   }
 }
 
@@ -132,7 +152,7 @@ function standInStdAssert(run: string): void {
  * runtime running this script. Returns the counts it read from the suite's OUTPUT.
  */
 export function previousTests(tag: string): { ok: boolean; summary: string } {
-  const base = join(root, ".compat");
+  const base = workDir();
   const tagDir = join(base, "tag");
   const run = join(base, "run");
   try {
@@ -150,8 +170,8 @@ export function previousTests(tag: string): { ok: boolean; summary: string } {
     if (existsSync(join(run, "tests", "loader.test.js"))) {
       const file = join(run, "tests", "loader.test.js");
       const r = bun
-        ? spawnSync(exe, ["test", file], { cwd: root, encoding: "utf8" })
-        : spawnSync(exe, ["--test", "--test-reporter=tap", file], { cwd: root, encoding: "utf8" });
+        ? spawnSync(exe, ["test", file], { cwd: root, encoding: "utf8", timeout: 300000 })
+        : spawnSync(exe, ["--test", "--test-reporter=tap", file], { cwd: root, encoding: "utf8", timeout: 300000 });
       const out = `${r.stdout}\n${r.stderr}`;
       const pass = Number(out.match(/^\s*(\d+) pass$/m)?.[1] ?? out.match(/^# pass (\d+)$/m)?.[1]);
       const fail = Number(out.match(/^\s*(\d+) fail$/m)?.[1] ?? out.match(/^# fail (\d+)$/m)?.[1]);
@@ -159,14 +179,14 @@ export function previousTests(tag: string): { ok: boolean; summary: string } {
       return { ok, summary: `${tag} tests/loader.test.js: ${pass} pass, ${fail} fail (exit ${r.status})` };
     }
     if (existsSync(join(run, "tests", "run_tests.js"))) {
-      const r = spawnSync(exe, [join(run, "tests", "run_tests.js")], { cwd: root, encoding: "utf8" });
+      const r = spawnSync(exe, [join(run, "tests", "run_tests.js")], { cwd: root, encoding: "utf8", timeout: 300000 });
       const m = `${r.stdout}\n${r.stderr}`.match(/(\d+) tests: (\d+) passed, (\d+) failed/);
       const ok = r.status === 0 && m !== null && Number(m[2]) > 0 && m[3] === "0";
       return { ok, summary: `${tag} tests/run_tests.js: ${m ? `${m[2]} of ${m[1]} passed` : "no summary line"} (exit ${r.status})` };
     }
     return { ok: false, summary: `${tag}: no tests/loader.test.js or tests/run_tests.js` };
   } finally {
-    rmSync(base, { recursive: true, force: true });
+    removeWork(base);
   }
 }
 
@@ -204,8 +224,7 @@ export function judge(tag: string, kind: Kind | null): string[] {
   return problems;
 }
 
-const isMain = process.argv[1] !== undefined &&
-  fileURLToPath(import.meta.url).replace(/\\/g, "/") === process.argv[1].replace(/\\/g, "/");
+const isMain = isEntry(import.meta.url);
 if (isMain) {
   const version = (JSON.parse(readFileSync(join(root, "jsr.json"), "utf8")) as { version: string }).version;
   let problems: string[];

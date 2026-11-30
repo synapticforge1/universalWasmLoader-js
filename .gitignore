@@ -10,3 +10,4 @@ cmem/review-issues.md
 # The root pointer file is per machine and untracked (memory guide, letter H38 step 3).
 CLAUDE.md
 .claude/
+.npm-prove.lock/

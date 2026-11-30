@@ -14,6 +14,10 @@
 
 const _dec = new TextDecoder();
 const ERRNO_SUCCESS = 0;
+/** WASI `badf`: the descriptor is not open. */
+const ERRNO_BADF = 8;
+/** WASI `fault`: a pointer or length outside the module's memory. */
+const ERRNO_FAULT = 21;
 
 /**
  * Build a minimal `wasi_snapshot_preview1` import object. The shim reads and
@@ -49,24 +53,43 @@ export function buildWasiShim(memRef) {
      * @param {number} nwrittenPtr
      */
     fd_write(fd, iovsPtr, iovsLen, nwrittenPtr) {
+      // Only stdout and stderr exist here; any other descriptor is not open.
+      if (fd !== 1 && fd !== 2) return ERRNO_BADF;
       const view = dv();
       const mem = u8();
+      const size = mem.byteLength;
+      // Every pointer and length is the module's: outside its memory they are EFAULT, never a
+      // clamped or wrapped view. The total is bounded by the memory, so a huge `iovsLen` naming
+      // one region again and again cannot make the host build an unbounded string.
+      /** @type {Uint8Array[]} */
+      const chunks = [];
       let written = 0;
-      let text = "";
-      for (let i = 0; i < iovsLen; i++) {
-        const base = iovsPtr + i * 8;
-        const ptr = view.getInt32(base, true);
-        const len = view.getInt32(base + 4, true);
-        text += _dec.decode(mem.subarray(ptr, ptr + len));
+      const count = iovsLen >>> 0;
+      for (let i = 0; i < count; i++) {
+        const base = (iovsPtr >>> 0) + i * 8;
+        if (base + 8 > size) return ERRNO_FAULT;
+        const ptr = view.getUint32(base, true);
+        const len = view.getUint32(base + 4, true);
+        if (ptr + len > size) return ERRNO_FAULT;
         written += len;
+        if (written > size) return ERRNO_FAULT;
+        chunks.push(mem.subarray(ptr, ptr + len));
+      }
+      if ((nwrittenPtr >>> 0) + 4 > size) return ERRNO_FAULT;
+      // Decoded as ONE byte sequence: a UTF-8 character may be split across two iovecs.
+      const all = new Uint8Array(written);
+      let at = 0;
+      for (const c of chunks) {
+        all.set(c, at);
+        at += c.byteLength;
       }
       // console.log/error append their own newline; drop one trailing newline.
-      const out = text.replace(/\n$/, "");
+      const out = _dec.decode(all).replace(/\n$/, "");
       if (typeof console !== "undefined") {
         if (fd === 2) console.error(out);
         else console.log(out);
       }
-      view.setInt32(nwrittenPtr, written, true);
+      view.setUint32(nwrittenPtr >>> 0, written, true);
       return ERRNO_SUCCESS;
     },
 
@@ -84,15 +107,20 @@ export function buildWasiShim(memRef) {
      * @param {number} len
      */
     random_get(buf, len) {
-      const target = u8().subarray(buf, buf + len);
+      const mem = u8();
+      const start = buf >>> 0;
+      const n = len >>> 0;
+      // Outside the memory: EFAULT, not success on a clamped (or empty) range.
+      if (start + n > mem.byteLength) return ERRNO_FAULT;
+      const target = mem.subarray(start, start + n);
       if (typeof crypto !== "undefined" && crypto.getRandomValues) {
-        for (let off = 0; off < len; off += 65536) { // getRandomValues caps at 65536 bytes
+        for (let off = 0; off < n; off += 65536) { // getRandomValues caps at 65536 bytes
           crypto.getRandomValues(
-            target.subarray(off, Math.min(off + 65536, len)),
+            target.subarray(off, Math.min(off + 65536, n)),
           );
         }
       } else {
-        for (let i = 0; i < len; i++) target[i] = (Math.random() * 256) | 0;
+        for (let i = 0; i < n; i++) target[i] = (Math.random() * 256) | 0;
       }
       return ERRNO_SUCCESS;
     },

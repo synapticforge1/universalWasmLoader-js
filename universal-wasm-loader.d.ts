@@ -20,7 +20,9 @@ export type ModuleExports = Record<string, (...args: unknown[]) => unknown>;
 export interface LoadOptions {
   /**
    * Time limit in milliseconds for EACH http(s) fetch (the `.wit`, then the `.wasm`), from the
-   * request to the last byte of the body. Default: 30000. `Infinity` disables it.
+   * request to the last byte of the body. Default: 30000. `Infinity` disables it. Any positive
+   * number is accepted: a fractional limit rounds up, and one above 2^31 - 1 ms (about 24.8
+   * days, the longest a timer holds) is no limit.
    */
   timeoutMs?: number;
   /** Aborts the load; the load rejects with the signal's reason. */

@@ -38,6 +38,12 @@
  */
 export async function readFileUrl(url) {
   if (url.protocol !== "file:" || typeof globalThis.process === "undefined") return undefined;
+  // A `file:` URL that names a HOST (`file://server/share/m.wasm`) is a network path: on Windows
+  // reading it opens an SMB connection to that host, with the user's credentials offered. A
+  // loader given a URL by its caller must not reach out that way; it is refused by name.
+  if (url.hostname !== "" && url.hostname !== "localhost") {
+    throw new Error(`a file: URL naming a host is not read (${url.hostname}): only local files`);
+  }
   const { readFile } = await import("node:fs/promises");
   try {
     return new Uint8Array(await readFile(url));
@@ -106,9 +112,10 @@ export async function selfCheck() {
 }
 
 /**
- * The command line: runs {@link selfCheck} only when THIS file is the program being run and
- * `--self-check` was given. Never on import (no top-level `await` here either: a module with one
- * cannot be loaded by `require`).
+ * The command line: runs {@link selfCheck} only when THIS file, under its own name `host.js`, is
+ * the program being run and `--self-check` was given. Never on import, and not when a bundler
+ * has inlined this module into another file (no top-level `await` here either: a module with
+ * one cannot be loaded by `require`).
  * @param {{ argv: string[], exit: (code: number) => void }} proc
  */
 async function commandLine(proc) {
@@ -123,7 +130,11 @@ async function commandLine(proc) {
     }
   };
   const arg = proc.argv[1];
-  if (arg === undefined || real(fileURLToPath(import.meta.url)) !== real(arg)) return;
+  const self = real(fileURLToPath(import.meta.url));
+  // The file being run must be this file AND be named host.js. A bundler that inlines this
+  // module into an application's single entry file makes `import.meta.url` that entry file: an
+  // application run with its own `--self-check` flag then ran THIS check and exited.
+  if (arg === undefined || self !== real(arg) || !self.endsWith("/host.js")) return;
   let result;
   try {
     result = await selfCheck();

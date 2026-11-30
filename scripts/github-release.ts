@@ -26,7 +26,7 @@
  * fetched), else from `jsr.json` and `scripts/npm/build.ts` (a checkout). Written on `node:`
  * builtins and `fetch` only, so it runs on Bun, Node and Deno alike.
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
@@ -233,8 +233,22 @@ export async function configFromEnv(env: NodeJS.ProcessEnv, argv: string[]): Pro
   };
 }
 
-const isMain = process.argv[1] !== undefined &&
-  fileURLToPath(import.meta.url).replace(/\\/g, "/") === process.argv[1].replace(/\\/g, "/");
+// Fetched alone by the workflow, so it cannot import ./is-entry.ts: the same test, inline. The
+// real paths are compared as well, because Node resolves a link in `import.meta.url` and leaves
+// `argv[1]` as typed (the plain comparison then ran nothing and exited 0).
+const isMain = ((): boolean => {
+  const arg = process.argv[1];
+  if (arg === undefined) return false;
+  const norm = (p: string) => p.replace(/\\/g, "/");
+  const self = fileURLToPath(import.meta.url);
+  if (norm(self) === norm(arg)) return true;
+  try {
+    const [a, b] = [norm(realpathSync(self)), norm(realpathSync(arg))];
+    return process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b; // [win-x64, win-arm64]
+  } catch {
+    return false;
+  }
+})();
 if (isMain) {
   process.exit(await run(await configFromEnv(process.env, process.argv.slice(2))));
 }

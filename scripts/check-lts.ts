@@ -46,7 +46,7 @@ function installedMajors(fnmList: string): Set<number> {
 }
 
 function fnm(args: string[]) {
-  return spawnSync("fnm", args, { encoding: "utf8", maxBuffer: 1 << 26 });
+  return spawnSync("fnm", args, { encoding: "utf8", maxBuffer: 1 << 26, timeout: 600000 });
 }
 
 if (fnm(["--version"]).status !== 0) {
@@ -56,7 +56,7 @@ if (fnm(["--version"]).status !== 0) {
 }
 let schedule: Record<string, ReleaseLine>;
 try {
-  const res = await fetch(SCHEDULE);
+  const res = await fetch(SCHEDULE, { signal: AbortSignal.timeout(30_000) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   schedule = await res.json() as Record<string, ReleaseLine>;
 } catch (e) {

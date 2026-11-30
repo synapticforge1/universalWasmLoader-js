@@ -36,8 +36,8 @@ The repo holds no client data. Reviewers reproduce on `tests/` fixtures or on in
 
 Each is a command; the number is re-derived on the day it is quoted (measured 2026-11-30, win-x64).
 
-- `bun run gate`: green; **73 tests** in `tests/loader.test.js` on Bun (JavaScriptCore).
-- The same 73 on V8: `bun run lts` (Node 22, 24, 26) and `bun run test:deno`.
+- `bun run gate`: green; **108 tests** in `tests/loader.test.js` on Bun (JavaScriptCore).
+- The same 108 on V8: `bun run lts` (Node 22, 24, 26) and `bun run test:deno`.
 - `bun run fixtures`: **12 fixtures match the stamp**. A review never changes them ([fixtures.md](fixtures.md)).
 - `bun run surface --check` and `bun run compat`: the API surface and the floor since the last tag.
 - `bun run npm:prove`: the tarball built, packed, installed and run (14 files); `bun run publish:dry`.
@@ -49,9 +49,10 @@ Each is a command; the number is re-derived on the day it is quoted (measured 20
 
 ## Slot: where the licence inventory and notices live
 
-- No inventory file and no licence gate exist yet (the first licensing review's question).
+- [`licences.json`](../licences.json), at the repository root, is the inventory: every lockfile package with the SPDX
+  expression its installed copy states, the allowed list, each item of non-code content. `bun run licences` checks it.
 - The project is MIT: `LICENSE` at the root, `"license": "MIT"` in `jsr.json` and in the built npm manifest.
-- `LICENSE` ships in the npm tarball (`scripts/npm/build.ts`); it is NOT in `jsr.json`'s `publish.include`.
+- `LICENSE` ships in BOTH packages since 2026-11-30 (`jsr.json` `publish.include`; `scripts/npm/build.ts`). JSR 2.0.3 and earlier shipped without it.
 - The shipped package has no runtime dependency. Dev dependencies (`bun.lock`): Biome, `@types/node`, TypeScript.
 - Non-code content that ships or is committed: the `tests/` fixtures (built by wasmtk), `math.wasm` / `math.wat`.
 
@@ -77,11 +78,12 @@ Each is a command; the number is re-derived on the day it is quoted (measured 20
   `cmem/local/`, `.claude/`, `CLAUDE.md`), no machine path, credential shape or personal address
   in any tracked file, nor in the commit messages since the last tag.
 - `gate`: `check`, `lint`, `manifest`, `surface --check`, `fixtures`, `host`, `browser`, `test`.
-- `gates:selftest`, `compat:selftest`, `release:selftest`: each gate shown able to fail.
+- `licences` (`scripts/check-licences.ts` on `licences.json`): every lockfile package recorded, allowed, and as the installed package states.
+- `host.js --self-check`, then `gates:selftest`, `compat:selftest`, `release:selftest`: each gate shown able to fail.
 - `compat --release`, `npm:prove`, the npm digest check, `publish:dry`, `cmem`, `lts`, `test:deno`.
 
-Missing gates, named: a vulnerability check (`bun audit` is run by hand) and a licence inventory
-against an allowlist. Review tooling (these scripts, `cmem/`) is outside release reviews
+Missing gate, named: a vulnerability check (`bun audit` is run by hand; clean on 2026-11-30, 32 packages).
+Review tooling (these scripts, `cmem/`) is outside release reviews
 (standard § 10).
 
 ## Slot: items that do not apply here, and why

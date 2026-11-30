@@ -19,6 +19,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { codeOnly, HOST, check as hostCheck, violations } from "./check-host.ts";
+import { type Inventory, installedLicence, check as licenceCheck, lockedPackages } from "./check-licences.ts";
 import { findLeaks, mask, parseArgs, privateFilesTracked, textOf } from "./check-privacy.ts";
 import { sameProgram } from "./is-entry.ts";
 import { distDigest, driftFromGit, mismatch, recordedDigest, writeDigest } from "./npm/digest.ts";
@@ -192,6 +193,64 @@ test("privacy: arguments", () => {
   }
   return threw === 3 && parseArgs(["--commits", "v1..HEAD"]).commits === "v1..HEAD" && parseArgs([]).commits === undefined;
 });
+
+// ── check-licences.ts ────────────────────────────────────────────────────────────────────────
+const inv = (packages: Record<string, string>): Inventory => ({ allow: ["MIT", "Apache-2.0"], packages, shipped: "", nonCode: {} });
+const licences = (i: Inventory, locked: string[], installed: Record<string, string>, manifest: Record<string, unknown> = {}) =>
+  licenceCheck(i, locked, (n) => installed[n] ?? null, manifest);
+test("licences: every locked package recorded, allowed and as installed → no problem; uninstalled ones are named unread", () => {
+  const r = licences(inv({ a: "MIT", b: "Apache-2.0", "b-linux": "Apache-2.0" }), ["a", "b", "b-linux"], { a: "MIT", b: "Apache-2.0" });
+  return r.problems.length === 0 && r.unread.join() === "b-linux";
+});
+test("licences: a new dependency is a problem naming it", () =>
+  /^c is in bun\.lock and not in licences\.json/.test(licences(inv({ a: "MIT" }), ["a", "c"], { a: "MIT", c: "MIT" }).problems[0] ?? ""));
+test("licences: a licence that changed with a version bump is a problem", () =>
+  /a: the installed package says "GPL-3\.0", licences\.json says "MIT"/.test(licences(inv({ a: "MIT" }), ["a"], { a: "GPL-3.0" }).problems[0] ?? ""));
+test("licences: a recorded licence outside the allowed list is a problem, installed or not", () =>
+  licences(inv({ a: "GPL-3.0", b: "GPL-3.0" }), ["a", "b"], { a: "GPL-3.0" }).problems.filter((p) => /is not in the allowed list/.test(p)).length === 2);
+test("licences: an entry the lockfile no longer has is a problem", () =>
+  /^gone is in licences\.json and no longer in bun\.lock/.test(licences(inv({ a: "MIT", gone: "MIT" }), ["a"], { a: "MIT" }).problems[0] ?? ""));
+test("licences: a published manifest with a dependency is a problem", () =>
+  /published manifest has "dependencies"/.test(licences(inv({ a: "MIT" }), ["a"], { a: "MIT" }, { dependencies: { x: "1" } }).problems[0] ?? ""));
+test("licences: nothing installed at all is a problem, not a pass", () =>
+  licences(inv({ a: "MIT" }), ["a"], {}).problems.some((p) => /no package is installed/.test(p)));
+test("licences: the lockfile's package names are read, scoped ones included; an empty reading throws", () => {
+  const lock = '{\n  "workspaces": { "": { "devDependencies": { "x": "1" } } },\n  "packages": {\n    "x": ["x@1.0.0", "", {}, "sha512-a"],\n\n    "@s/y-z": ["@s/y-z@2.0.0", "", {}, "sha512-b"],\n  }\n}\n';
+  let threw = false;
+  try {
+    lockedPackages('{ "packages": {\n  }\n}');
+  } catch {
+    threw = true;
+  }
+  return lockedPackages(lock).join() === "@s/y-z,x" && threw;
+});
+test("licences: this repository's own inventory passes", () => {
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const inventory = JSON.parse(readFileSync(join(root, "licences.json"), "utf8")) as Inventory;
+  const locked = lockedPackages(readFileSync(join(root, "bun.lock"), "utf8"));
+  const r = licenceCheck(inventory, locked, (n) => installedLicence(root, n), {});
+  return r.problems.length === 0 && locked.length - r.unread.length >= 4;
+});
+
+// ── host.js --self-check runs only as host.js ────────────────────────────────────────────────
+{
+  const run = (file: string, ...args: string[]) =>
+    spawnSync(process.execPath, [...("deno" in process.versions ? ["run", "-A"] : []), file, ...args], { encoding: "utf8", timeout: 60_000 });
+  const hostFile = fileURLToPath(new URL("../host.js", import.meta.url));
+  const asHost = run(hostFile, "--self-check");
+  test("host.js --self-check: runs, every line ok, exit 0", () =>
+    asHost.status === 0 && asHost.stdout.includes("host self-check: passed") && !/^FAIL/m.test(asHost.stdout));
+  // A bundler inlines host.js into an application's one entry file: the same code under another
+  // name, run with the application's own --self-check flag, must NOT run this check or exit.
+  const dir = scratch();
+  const bundled = join(dir, "bundle.mjs");
+  writeFileSync(bundled, `${readFileSync(hostFile, "utf8")}\nconsole.log("the application ran");\n`);
+  const asBundle = run(bundled, "--self-check");
+  test("host.js inlined into another entry file: its --self-check is the application's, not ours", () =>
+    asBundle.status === 0 && asBundle.stdout.trim() === "the application ran");
+  const noFlag = run(hostFile);
+  test("host.js run without the flag does nothing", () => noFlag.status === 0 && noFlag.stdout === "");
+}
 
 // ── review-gate.ts on a repository; then its callers as processes ────────────────────────────
 try {

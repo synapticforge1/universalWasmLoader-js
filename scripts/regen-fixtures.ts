@@ -17,10 +17,12 @@
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { isEntry } from "./is-entry.ts";
 
 /** The wasmtk-built fixtures, in the order the suite uses them. */
 export const GENERATED = ["math_50", "booleans_50", "strings_50", "imports_50", "wasi_io_50"];
@@ -30,15 +32,14 @@ export const HAND_WRITTEN = ["init_check.wat", "init_check.wasm"];
 export const sha256 = (path: string) => createHash("sha256").update(readFileSync(path)).digest("hex");
 
 function run(cmd: string, args: string[], cwd: string): string {
-  const r = spawnSync(cmd, args, { cwd, encoding: "utf8", maxBuffer: 1 << 26 });
+  const r = spawnSync(cmd, args, { cwd, encoding: "utf8", maxBuffer: 1 << 26, timeout: 300000 });
   if (r.status !== 0) {
     throw new Error(`${cmd} ${args.join(" ")} (exit ${r.status}): ${(r.stderr || r.stdout || r.error?.message || "").trim()}`);
   }
   return r.stdout.trim();
 }
 
-const isMain = process.argv[1] !== undefined &&
-  fileURLToPath(import.meta.url).replace(/\\/g, "/") === process.argv[1].replace(/\\/g, "/");
+const isMain = isEntry(import.meta.url);
 if (isMain) {
   const wasmtk = process.argv[2] ? resolve(process.argv[2]) : "";
   if (!wasmtk) {
@@ -59,13 +60,21 @@ if (isMain) {
 
   // Sources are stamped by git BLOB id at the commit: canonical whatever the checkout's line endings.
   const sources: Record<string, string> = {};
-  for (const name of GENERATED) {
-    const src = `tests/module/bindgen_fixtures/${name}.ts`;
-    sources[`${name}.ts`] = run("git", ["rev-parse", `${commit}:${src}`], wasmtk);
-    run("deno", ["run", "-A", "--no-lock", "--config", "deno.json", "main.ts", "modc", src, "-n", join(tests, `${name}.wasm`)], wasmtk);
-    // modc also writes the intermediate <name>.wat; it is not part of the reference set.
-    rmSync(join(tests, `${name}.wat`), { force: true });
-    console.log(`built ${name}.wasm + ${name}.wit`);
+  // Built into a folder of its own and copied into the tracked tests/ only when EVERY fixture was
+  // built: a failure midway used to leave tests/ holding a mix of new and old fixtures under a
+  // stamp that matched neither.
+  const out = mkdtempSync(join(tmpdir(), "uwl-fixtures-"));
+  try {
+    for (const name of GENERATED) {
+      const src = `tests/module/bindgen_fixtures/${name}.ts`;
+      sources[`${name}.ts`] = run("git", ["rev-parse", `${commit}:${src}`], wasmtk);
+      run("deno", ["run", "-A", "--no-lock", "--config", "deno.json", "main.ts", "modc", src, "-n", join(out, `${name}.wasm`)], wasmtk);
+      // modc also writes the intermediate <name>.wat; it is not part of the reference set.
+      console.log(`built ${name}.wasm + ${name}.wit`);
+    }
+    for (const name of GENERATED) for (const ext of ["wasm", "wit"]) copyFileSync(join(out, `${name}.${ext}`), join(tests, `${name}.${ext}`));
+  } finally {
+    rmSync(out, { recursive: true, force: true });
   }
 
   const files: Record<string, string> = {};

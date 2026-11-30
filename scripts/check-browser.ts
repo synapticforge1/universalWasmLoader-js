@@ -55,7 +55,7 @@ try {
     const r = spawnSync(
       "bun",
       ["build", join(root, file), "--target=browser", "--format=esm", `--outfile=${target}`],
-      { encoding: "utf8" },
+      { encoding: "utf8", timeout: 300_000 },
     );
     if (r.status !== 0) {
       const why = `${r.stderr}${r.stdout}`.split("\n").find((l) => /error/i.test(l)) ?? "";

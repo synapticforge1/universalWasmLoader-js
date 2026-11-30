@@ -4,8 +4,7 @@ Updated: 2026-11-30, at the end of the session
 
 ## Version
 - Released: 2.0.3 on 2026-11-10 (SPEC 4.0.1), on JSR and npm, the same bytes, both with provenance
-- Working branch: main. The 2026-11-30 work was merged to `main` and pushed that day; its work
-  branch was deleted after the merge.
+- Working branch: review-2026-11-30 (local; review fixes land here). `main` = GitHub's `f677728`.
 
 ## Now
 - Adopted this session: the final review standard (H37), the memory guide (H38), the host module
@@ -18,8 +17,9 @@ Updated: 2026-11-30, at the end of the session
 
 ## Review
 - Run for: the next release (none scheduled)
-- Position: not started for the current code; an earlier first review stopped after the basic class
-- Open issues: 24 in `review-issues.md` (R1–R24); most are superseded and wait for triage
+- Position: first review in progress since 2026-11-30: basic reported, hardening running, then
+  licensing, security, privacy; nothing triaged or fixed yet
+- Open issues: 32 rows in `review-issues.md` (R1–R32), 12 of them closed; triage follows the fifth class
 - Platforms passed: win-x64 and linux-x64 (Ubuntu under WSL, Bun only), the suite, 2026-11-30
 
 ## Next

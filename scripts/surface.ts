@@ -20,6 +20,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { isEntry } from "./is-entry.ts";
 
 /** The generated surface. Keys are sorted so the JSON diffs cleanly. */
 export interface Surface {
@@ -157,8 +158,7 @@ export function render(s: Surface): string {
   return `${JSON.stringify(s, null, 2)}\n`;
 }
 
-const isMain = process.argv[1] !== undefined &&
-  fileURLToPath(import.meta.url).replace(/\\/g, "/") === process.argv[1].replace(/\\/g, "/");
+const isMain = isEntry(import.meta.url);
 if (isMain) {
   const root = fileURLToPath(new URL("..", import.meta.url));
   const target = join(root, "api-surface.json");

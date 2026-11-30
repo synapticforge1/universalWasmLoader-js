@@ -125,7 +125,7 @@ console.log(scale(3.0, 4.0)); // 12.0
 1. Resolves a relative `.wasm` path against the **loader's own location** (its `import.meta.url`); a `URL` or absolute path is used as given (see [Where your modules live](#where-your-modules-live))
 2. Auto-detects the companion `.wit` file by replacing `.wasm` → `.wit`, and parses it strictly (an unsupported type or a malformed statement throws)
 3. Applies the Canonical ABI (wasmtime) — bool and string types handled automatically; every WIT import must have a host callback, and typed calls check their arguments
-4. Reads a `file:` URL from disk on Node, Bun and Deno (Node's `fetch` does not accept `file:` URLs); otherwise fetches it once, within a time limit (30 s by default): an HTTP error throws `wasmImport: HTTP <status> for <url>`; a response served as `application/wasm` compiles with `WebAssembly.instantiateStreaming`, any other `Content-Type` through `arrayBuffer`
+4. Reads a `file:` URL from disk on Node, Bun and Deno (Node's `fetch` does not accept `file:` URLs; a `file:` URL that names a host, a network share, is refused); otherwise fetches it once, within a time limit (30 s by default): an HTTP error throws `wasmImport: HTTP <status> for <url>`; a response served as `application/wasm` compiles with `WebAssembly.instantiateStreaming`, any other `Content-Type` through `arrayBuffer`
 5. Returns an ABI-translated proxy keyed by camelCase WIT export names
 
 If no `.wit` file **exists** (absent on disk, or HTTP 404 / 410), raw `WebAssembly.Exports` are
@@ -150,7 +150,7 @@ returned. Every other `.wit` failure throws, so a module never silently loses it
 | --- | --- | --- |
 | `wasmPath` | `string \| URL` | Path or `URL` of the `.wasm` file. A relative string resolves against the loader's own location. Append `@N` to pin to a major version. |
 | `hostCallbacks` | `Record<string, Function>` | Host functions the WASM module calls into JS. Flat object, camelCase keys; one for every WIT `import`. |
-| `options.timeoutMs` | `number` | Time limit for EACH http(s) fetch (the `.wit`, then the `.wasm`), from the request to the last byte. Default `30000`; `Infinity` disables it. |
+| `options.timeoutMs` | `number` | Time limit for EACH http(s) fetch (the `.wit`, then the `.wasm`), from the request to the last byte. Default `30000`; `Infinity` disables it. Any positive number is accepted: a fractional limit rounds up, and one above 2³¹ − 1 ms (about 24.8 days, the longest a timer holds) is no limit. |
 | `options.signal` | `AbortSignal` | Aborts the load; it rejects with the signal's reason. |
 
 ```javascript
@@ -207,11 +207,12 @@ const { greet } = await getMod();   // loads on first call
 const same = await getMod();        // returns cached instance
 ```
 
-Appropriate for CLI tools and bounded-call scenarios.
+Appropriate for CLI tools and bounded-call scenarios. A load that FAILS is not cached: the next
+call tries again.
 
 ### `InstancePool(wasmPath, hostCallbacks?, size?, options?)`
 
-Pre-instantiates `size` (default: 4) independent WASM instances and manages acquire/release semantics for concurrent workloads. `options` applies to every instance.
+Pre-instantiates `size` (default: 4; a positive integer, anything else throws a `TypeError`) independent WASM instances and manages acquire/release semantics for concurrent workloads. `options` applies to every instance. A failed initialization is not cached: the next `acquire()` tries again. Releasing an instance that is not checked out does nothing.
 
 ```javascript
 const pool = new InstancePool("./mod.wasm", {}, 4);
@@ -288,6 +289,14 @@ Tested on: Ubuntu 26.04.1 LTS under WSL (linux-x64), the full suite on Bun
 To check a machine of your own: `node host.js --self-check` (or `bun`, or `deno run -A`) inside the
 installed package. It writes one small file in the system temp folder, reads it back, removes it,
 and makes no network request.
+
+## Privacy
+
+The loader collects nothing and sends nothing. The only requests it makes are for the `.wasm` you
+name and the `.wit` beside it; it reads no environment variable, keeps no cache and writes no
+file. A module you load sees an empty environment and no arguments. An error message carries the
+path or URL you passed and the value that was refused (a long string is cut), and goes only to
+your own code.
 
 ## Development
 

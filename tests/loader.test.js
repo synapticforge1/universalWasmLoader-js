@@ -30,6 +30,8 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { wasmImport, createSingleton, InstancePool } from "../universal-wasm-loader.js";
 import { parseWit } from "../wit-parser.js";
+import { readFileUrl } from "../host.js";
+import { buildWasiShim } from "../wasi.js";
 
 /** @param {string} name */
 const fixture = (name) => new URL(`./${name}`, import.meta.url);
@@ -471,5 +473,302 @@ describe("InstancePool — acquire/release", () => {
     assertStrictEquals(inst.add(3, 3), 6);
     pool.release(inst);
     assertStrictEquals(await pool.run((m) => m.add(7, 8)), 15);
+  });
+});
+
+// ── The first review under the final standard (2026-11-30): one test per fix ───────────────────
+
+/** A gitignored folder in the repo, so `deno test` needs write access to that folder only. */
+async function withScratch(/** @type {(dir: string) => Promise<void>} */ fn) {
+  const scratch = fileURLToPath(new URL("../.test-tmp/", import.meta.url));
+  await mkdir(scratch, { recursive: true });
+  const dir = await mkdtemp(join(scratch, "uwl-rev-"));
+  try {
+    await fn(dir);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+/** The root `math.wasm`: `calculate(a, b)` = a * b + 10, and a `version` global of 1. */
+const versioned = (/** @type {string} */ suffix) => `${new URL("../math.wasm", import.meta.url).href}${suffix}`;
+
+describe("SPEC §3 — version pinning (@N)", () => {
+  it("@1 on a module whose version is 1 loads: calculate(3, 4) = 22", async () => {
+    const m = /** @type {any} */ (await wasmImport(versioned("@1")));
+    assertStrictEquals(m.calculate(3, 4), 22);
+  });
+  it("leading zeros are the same number: @01 loads", async () => {
+    const m = /** @type {any} */ (await wasmImport(versioned("@01")));
+    assertStrictEquals(m.calculate(1, 1), 11);
+  });
+  it("@2 is a mismatch naming both versions", async () => {
+    await assertRejects(wasmImport(versioned("@2")), (/** @type {Error} */ e) =>
+      e.message.includes("version mismatch") && e.message.includes("requested @2") && e.message.includes("module exports version 1"));
+  });
+  it("a version past 2^53 is compared as written, not rounded", async () => {
+    await assertRejects(wasmImport(versioned("@18446744073709551617")), (/** @type {Error} */ e) =>
+      e.message.includes("requested @18446744073709551617"));
+  });
+  it("a pin on a module with no version global is refused", async () => {
+    await assertRejects(wasmImport(`${fixture("math_50.wasm").href}@0`), (/** @type {Error} */ e) =>
+      e.message.includes('does not export a "version" global'));
+  });
+  it("no suffix: the version is not checked", async () => {
+    const m = /** @type {any} */ (await wasmImport(versioned("")));
+    assertStrictEquals(m.calculate(2, 5), 20);
+  });
+});
+
+describe("wasmPath — what is accepted", () => {
+  it("an absolute path string loads (on Windows a drive path is not a URL scheme)", async () => {
+    const m = /** @type {any} */ (await wasmImport(fileURLToPath(fixture("math_50.wasm"))));
+    assertStrictEquals(m.add(3, 4), 7);
+  });
+  it("null and a number are refused by name", async () => {
+    await assertRejects(wasmImport(/** @type {any} */ (null)), { name: "TypeError", message: "wasmImport: wasmPath must be a string or a URL, got null" });
+    await assertRejects(wasmImport(/** @type {any} */ (5)), { name: "TypeError", message: "wasmImport: wasmPath must be a string or a URL, got number" });
+  });
+  it("a file: URL naming a host is refused, naming the URL: no network path is opened", async () => {
+    await assertRejects(wasmImport(new URL("file://server.invalid/share/m.wasm")), (/** @type {Error} */ e) =>
+      e.message.includes("could not read file://server.invalid/share/m.") && e.message.includes("naming a host is not read"));
+  });
+});
+
+describe("host.js — the two system calls", () => {
+  it("readFileUrl: bytes of a file, null for a missing one, undefined for a URL that is not file:", async () => {
+    const bytes = await readFileUrl(fixture("math_50.wasm"));
+    assertStrictEquals(bytes instanceof Uint8Array && bytes[0] === 0 && bytes[1] === 0x61, true);
+    assertStrictEquals(await readFileUrl(fixture("no-such-file.wasm")), null);
+    assertStrictEquals(await readFileUrl(new URL("https://example.invalid/m.wasm")), undefined);
+  });
+  it("readFileUrl: a folder is an error, not a missing file", async () => {
+    await assertRejects(readFileUrl(new URL("./", import.meta.url)));
+  });
+});
+
+describe("SPEC §2 — a .wit that cannot be read names its URL", () => {
+  it("a folder where the .wit should be: the error names the .wit and the reason", async () => {
+    await withScratch(async (dir) => {
+      await copyFile(fixture("math_50.wasm"), join(dir, "math_50.wasm"));
+      await mkdir(join(dir, "math_50.wit"));
+      await assertRejects(wasmImport(pathToFileURL(join(dir, "math_50.wasm"))), (/** @type {Error} */ e) =>
+        e.message.startsWith("wasmImport: could not read file:") && e.message.includes("math_50.wit: "));
+    });
+  });
+});
+
+describe("SPEC §4 — a host callback is the caller's own property", () => {
+  for (const name of ["to-string", "constructor", "value-of", "has-own-property"]) {
+    it(`a WIT import named ${name} with no callback is refused at load`, async () => {
+      await withScratch(async (dir) => {
+        await copyFile(fixture("math_50.wasm"), join(dir, "math_50.wasm"));
+        await writeFile(join(dir, "math_50.wit"), `world m { import ${name}: func() -> s32; export add: func(a: s32, b: s32) -> s32; }`);
+        await assertRejects(wasmImport(pathToFileURL(join(dir, "math_50.wasm")), {}), (/** @type {Error} */ e) =>
+          e.message.includes("no host callback for WIT import") && e.message.includes(`(WIT "${name}")`));
+      });
+    });
+  }
+  it("a module importing env.constructor that the .wit does not declare fails to link", async () => {
+    // (module (type (func (result i32))) (import "env" "constructor" (func (type 0))))
+    const bytes = new Uint8Array([
+      0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x01, 0x05, 0x01, 0x60, 0x00, 0x01, 0x7f,
+      0x02, 0x13, 0x01, 0x03, 0x65, 0x6e, 0x76, 0x0b, 0x63, 0x6f, 0x6e, 0x73, 0x74, 0x72, 0x75, 0x63, 0x74, 0x6f, 0x72, 0x00, 0x00,
+    ]);
+    await withScratch(async (dir) => {
+      await writeFile(join(dir, "hostile.wasm"), bytes);
+      await writeFile(join(dir, "hostile.wit"), "world m { import foo: func() -> s32; }");
+      await assertRejects(wasmImport(pathToFileURL(join(dir, "hostile.wasm")), { foo: () => 1 }));
+    });
+  });
+});
+
+describe("SPEC §4 — string types need the module's memory and allocator", () => {
+  it("a .wit with a string parameter on a module with no cabi_realloc is refused at load, by name", async () => {
+    await withScratch(async (dir) => {
+      await copyFile(fixture("math_50.wasm"), join(dir, "math_50.wasm"));
+      await writeFile(join(dir, "math_50.wit"), "world m { export add: func(a: string) -> s32; }");
+      await assertRejects(wasmImport(pathToFileURL(join(dir, "math_50.wasm"))), (/** @type {Error} */ e) =>
+        /declares string (types|parameters) \(add\) but the module exports no "(memory|cabi_realloc)"/.test(e.message));
+    });
+  });
+  it("an exhausted allocator is a named RangeError, not a bare one", async () => {
+    const m = /** @type {any} */ (await wasmImport(fixture("strings_50.wasm")));
+    assertThrows(() => m.strLen("x".repeat(1 << 20)), (/** @type {Error} */ e) =>
+      e instanceof RangeError && e.message.includes("strLen(s: string)") && e.message.includes("cabi_realloc gave no room for parameter s") &&
+        e.message.includes("outside the module's"));
+  });
+  it("a long rejected string is cut in the error message", async () => {
+    const { add } = /** @type {any} */ (await wasmImport(fixture("math_50.wasm")));
+    assertThrows(() => add("s".repeat(5000), 1), (/** @type {Error} */ e) =>
+      e.message.length < 400 && e.message.includes("(a string of 5000 characters)"));
+  });
+});
+
+describe("the WIT parser stays linear", () => {
+  it("40,000 statements parse in well under two seconds; a duplicate among them is still refused", () => {
+    const lines = Array.from({ length: 40_000 }, (_, i) => `  export f-${i}: func(a: s32) -> s32;`);
+    const started = Date.now();
+    const parsed = parseWit(`world w {\n${lines.join("\n")}\n}`);
+    const ms = Date.now() - started;
+    assertStrictEquals(parsed.exports.length, 40_000);
+    assertStrictEquals(ms < 2000, true, `parse took ${ms} ms`);
+    assertThrows(() => parseWit(`world w {\n${lines.join("\n")}\n  export f-39999: func() -> s32;\n}`), { message: "duplicate export f-39999" });
+  });
+});
+
+describe("SPEC §11 — every positive time limit is accepted, on every runtime", () => {
+  for (const timeoutMs of [2 ** 31, 2 ** 32, 1e12, 1500.5, Number.MAX_VALUE]) {
+    it(`timeoutMs: ${timeoutMs} loads over http: add(3,4)=7`, async () => {
+      await withServer(await mathRoutes("big"), async (base) => {
+        const m = /** @type {any} */ (await wasmImport(`${base}/big/math_50.wasm`, {}, { timeoutMs }));
+        assertStrictEquals(m.add(3, 4), 7);
+      });
+    });
+  }
+  it("a caller's signal is listened to for the fetch only: every listener is removed again", async () => {
+    let listening = 0;
+    const signal = /** @type {any} */ ({
+      aborted: false,
+      reason: undefined,
+      throwIfAborted() {
+        return undefined;
+      },
+      addEventListener() {
+        listening++;
+      },
+      removeEventListener() {
+        listening--;
+      },
+    });
+    await withServer(await mathRoutes("sig", "world m { export add: func(a: s32, b: s32) -> s32; }"), async (base) => {
+      for (let i = 0; i < 3; i++) {
+        const m = /** @type {any} */ (await wasmImport(`${base}/sig/math_50.wasm`, {}, { signal }));
+        assertStrictEquals(m.add(i, 1), i + 1);
+      }
+    });
+    assertStrictEquals(listening, 0);
+  });
+});
+
+describe("createSingleton and InstancePool — a failed load is not kept", () => {
+  it("createSingleton: fails while the file is missing, loads once it is there", async () => {
+    await withScratch(async (dir) => {
+      const get = createSingleton(pathToFileURL(join(dir, "math_50.wasm")));
+      await assertRejects(get(), (/** @type {Error} */ e) => e.message.includes("file not found"));
+      await copyFile(fixture("math_50.wasm"), join(dir, "math_50.wasm"));
+      const m = /** @type {any} */ (await get());
+      assertStrictEquals(m.add(20, 22), 42);
+      assertStrictEquals(await get(), m);
+    });
+  });
+  it("InstancePool: the same, through run()", async () => {
+    await withScratch(async (dir) => {
+      const pool = new InstancePool(pathToFileURL(join(dir, "math_50.wasm")), {}, 2);
+      await assertRejects(pool.run((m) => /** @type {any} */ (m).add(1, 1)), (/** @type {Error} */ e) => e.message.includes("file not found"));
+      await copyFile(fixture("math_50.wasm"), join(dir, "math_50.wasm"));
+      assertStrictEquals(await pool.run((m) => /** @type {any} */ (m).add(1, 1)), 2);
+    });
+  });
+  it("InstancePool: the size is a positive integer", () => {
+    for (const size of [0, -1, 1.5, Number.NaN, /** @type {any} */ ("2")]) {
+      assertThrows(() => new InstancePool(fixture("math_50.wasm"), {}, size), { name: "TypeError" });
+    }
+  });
+  it("InstancePool: releasing an instance twice does not hand it to two callers", async () => {
+    const pool = new InstancePool(fixture("math_50.wasm"), {}, 1);
+    const a = await pool.acquire();
+    pool.release(a);
+    pool.release(a);
+    pool.release(/** @type {any} */ ({}));
+    const b = await pool.acquire();
+    let second = /** @type {unknown} */ (undefined);
+    const waiting = pool.acquire().then((c) => {
+      second = c;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assertStrictEquals(second, undefined);
+    pool.release(b);
+    await waiting;
+    assertStrictEquals(second, b);
+  });
+});
+
+describe("the WASI shim checks what the module hands it", () => {
+  /** One 64 KiB page and the shim over it. */
+  const shim = () => {
+    const memory = new WebAssembly.Memory({ initial: 1 });
+    return { memory, wasi: /** @type {any} */ (buildWasiShim({ current: memory })) };
+  };
+  /** Runs `fn` with console.log and console.error captured. */
+  const captured = (/** @type {() => void} */ fn) => {
+    const [log, error] = [console.log, console.error];
+    /** @type {{ out: string[], err: string[] }} */
+    const got = { out: [], err: [] };
+    console.log = (/** @type {unknown[]} */ ...a) => {
+      got.out.push(a.join(" "));
+    };
+    console.error = (/** @type {unknown[]} */ ...a) => {
+      got.err.push(a.join(" "));
+    };
+    try {
+      fn();
+    } finally {
+      [console.log, console.error] = [log, error];
+    }
+    return got;
+  };
+  it("fd_write: a UTF-8 character split across two iovecs is one character", () => {
+    const { memory, wasi } = shim();
+    const view = new DataView(memory.buffer);
+    new Uint8Array(memory.buffer).set([0x68, 0xc3, 0xa9, 0x0a], 100); // "h", "é" as two bytes, "\n"
+    view.setUint32(0, 100, true);
+    view.setUint32(4, 2, true); // "h" and the first byte of "é"
+    view.setUint32(8, 102, true);
+    view.setUint32(12, 2, true); // its second byte and the newline
+    let errno = -1;
+    const got = captured(() => {
+      errno = wasi.fd_write(1, 0, 2, 64);
+    });
+    assertStrictEquals(errno, 0);
+    assertDeepEquals(got.out, ["hé"]);
+    assertStrictEquals(view.getUint32(64, true), 4);
+  });
+  it("fd_write: stderr goes to console.error; any other descriptor is EBADF and prints nothing", () => {
+    const { memory, wasi } = shim();
+    const view = new DataView(memory.buffer);
+    new Uint8Array(memory.buffer).set([0x21], 100);
+    view.setUint32(0, 100, true);
+    view.setUint32(4, 1, true);
+    /** @type {number[]} */
+    const codes = [];
+    const got = captured(() => {
+      codes.push(wasi.fd_write(2, 0, 1, 64), wasi.fd_write(0, 0, 1, 64), wasi.fd_write(3, 0, 1, 64));
+    });
+    assertDeepEquals(codes, [0, 8, 8]);
+    assertDeepEquals(got, { out: [], err: ["!"] });
+  });
+  it("fd_write: an iovec, an iovec table or a result pointer outside the memory is EFAULT", () => {
+    const { memory, wasi } = shim();
+    const view = new DataView(memory.buffer);
+    view.setUint32(0, 65_530, true);
+    view.setUint32(4, 100, true); // runs past the 65,536-byte page
+    /** @type {number[]} */
+    const codes = [];
+    const got = captured(() => {
+      codes.push(wasi.fd_write(1, 0, 1, 64), wasi.fd_write(1, 65_532, 1, 64), wasi.fd_write(1, -8, 1, 64));
+      view.setUint32(0, 100, true);
+      view.setUint32(4, 1, true);
+      codes.push(wasi.fd_write(1, 0, 1, 65_534), wasi.fd_write(1, 0, 0x7fffffff, 64));
+    });
+    assertDeepEquals(codes, [21, 21, 21, 21, 21]);
+    assertDeepEquals(got, { out: [], err: [] });
+  });
+  it("random_get: inside the memory it fills and succeeds; outside it is EFAULT", () => {
+    const { memory, wasi } = shim();
+    assertStrictEquals(wasi.random_get(1000, 64), 0);
+    assertStrictEquals(new Uint8Array(memory.buffer, 1000, 64).some((b) => b !== 0), true);
+    assertStrictEquals(wasi.random_get(70_000, 16), 21);
+    assertStrictEquals(wasi.random_get(65_530, 16), 21);
+    assertStrictEquals(wasi.random_get(-16, 16), 21);
   });
 });

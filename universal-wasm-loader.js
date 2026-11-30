@@ -41,6 +41,12 @@ function callInitialize(rawExports) {
 /** The default per-fetch time limit (SPEC 4.0.0 §11). */
 const DEFAULT_TIMEOUT_MS = 30_000;
 
+/** For a failure that changes nothing: cancelling a body that is already gone. */
+const ignore = () => undefined;
+
+/** The longest delay a runtime's timer holds: 2^31 - 1 ms, about 24.8 days. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
 /**
  * Validate the caller's options and fill in the defaults.
  * @param {LoadOptions | undefined} options
@@ -77,24 +83,73 @@ function httpStatus(res) {
  * @returns {Promise<T>}
  */
 async function fetchOnce(url, opts, use) {
-  const timer = Number.isFinite(opts.timeoutMs) ? AbortSignal.timeout(opts.timeoutMs) : undefined;
-  const signal = timer && opts.signal ? AbortSignal.any([timer, opts.signal]) : (timer ?? opts.signal ?? null);
+  if (opts.signal?.aborted) throw opts.signal.reason;
+  // One controller per fetch, driven by a plain timer and by the caller's signal, both taken
+  // down again in `finally`. Not `AbortSignal.timeout` + `AbortSignal.any`: on Node the first
+  // refuses a fractional or a large delay (a raw RangeError, or a limit that fires at once),
+  // and the second keeps every combined signal alive as long as a shared caller's signal lives.
+  const controller = new AbortController();
+  let timedOut = false;
+  // A fractional limit rounds up. A limit no timer can hold (above 2^31 - 1 ms, about 24.8
+  // days) is treated as no limit, like Infinity.
+  const ms = Number.isFinite(opts.timeoutMs) && opts.timeoutMs <= MAX_TIMER_MS ? Math.ceil(opts.timeoutMs) : null;
+  const timer = ms === null ? undefined : setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, ms);
+  const onAbort = () => controller.abort();
+  opts.signal?.addEventListener("abort", onAbort, { once: true });
   /** @param {unknown} e */
   const why = (e) => {
     if (opts.signal?.aborted) return opts.signal.reason;
-    if (timer?.aborted) return new Error(`wasmImport: timed out after ${opts.timeoutMs} ms fetching ${url.href}`, { cause: e });
+    if (timedOut) return new Error(`wasmImport: timed out after ${opts.timeoutMs} ms fetching ${url.href}`, { cause: e });
     return undefined;
   };
-  let res;
   try {
-    res = await fetchUrl(url, signal);
-  } catch (e) {
-    throw why(e) ?? new Error(`wasmImport: could not fetch ${url.href}: ${/** @type {Error} */ (e)?.message ?? e}`, { cause: e });
+    let res;
+    try {
+      res = await fetchUrl(url, controller.signal);
+    } catch (e) {
+      throw why(e) ?? new Error(`wasmImport: could not fetch ${url.href}: ${/** @type {Error} */ (e)?.message ?? e}`, { cause: e });
+    }
+    try {
+      return await use(res);
+    } catch (e) {
+      throw why(e) ?? e;
+    }
+  } finally {
+    clearTimeout(timer);
+    opts.signal?.removeEventListener("abort", onAbort);
   }
+}
+
+/**
+ * Read a local file through the host module, with any failure but "absent" turned into an error
+ * that names the URL and the reason (SPEC §2): the runtime's own read error may name nothing.
+ * @param {URL} url
+ * @returns {Promise<Uint8Array<ArrayBuffer> | null | undefined>}
+ */
+async function readLocal(url) {
   try {
-    return await use(res);
+    return await readFileUrl(url);
   } catch (e) {
-    throw why(e) ?? e;
+    throw new Error(`wasmImport: could not read ${url.href}: ${/** @type {Error} */ (e)?.message ?? e}`, { cause: e });
+  }
+}
+
+/**
+ * The whole body of a response, with a read failure (a connection cut mid-body) turned into an
+ * error naming the URL. A timeout or an abort still wins: `fetchOnce` reports those.
+ * @template T
+ * @param {URL} url
+ * @param {() => Promise<T>} read
+ * @returns {Promise<T>}
+ */
+async function readBody(url, read) {
+  try {
+    return await read();
+  } catch (e) {
+    throw new Error(`wasmImport: could not read the response from ${url.href}: ${/** @type {Error} */ (e)?.message ?? e}`, { cause: e });
   }
 }
 
@@ -106,7 +161,7 @@ async function fetchOnce(url, opts, use) {
  * @returns {Promise<WebAssembly.Exports>}
  */
 async function instantiateWasm(url, importObject, opts) {
-  const fileBytes = await readFileUrl(url);
+  const fileBytes = await readLocal(url);
   if (fileBytes === null) throw new Error(`wasmImport: file not found: ${url.href}`);
   if (fileBytes !== undefined) {
     const { instance } = await WebAssembly.instantiate(fileBytes, importObject);
@@ -115,7 +170,10 @@ async function instantiateWasm(url, importObject, opts) {
   // One fetch. An HTTP error is reported as one; a compile or link error reaches the
   // caller as it is (never swallowed and retried).
   return fetchOnce(url, opts, async (response) => {
-    if (!response.ok) throw new Error(`wasmImport: HTTP ${httpStatus(response)} for ${url.href}`);
+    if (!response.ok) {
+      await response.body?.cancel().catch(ignore); // the error page is not downloaded
+      throw new Error(`wasmImport: HTTP ${httpStatus(response)} for ${url.href}`);
+    }
     // instantiateStreaming refuses any other Content-Type, so a server that sends
     // `.wasm` as e.g. application/octet-stream takes the arrayBuffer path instead.
     const mime = (response.headers.get("content-type") ?? "").replace(/;.*$/s, "").trim().toLowerCase();
@@ -123,7 +181,8 @@ async function instantiateWasm(url, importObject, opts) {
       const { instance } = await WebAssembly.instantiateStreaming(response, importObject);
       return instance.exports;
     }
-    const { instance } = await WebAssembly.instantiate(await response.arrayBuffer(), importObject);
+    const bytes = await readBody(url, () => response.arrayBuffer());
+    const { instance } = await WebAssembly.instantiate(bytes, importObject);
     return instance.exports;
   });
 }
@@ -153,15 +212,18 @@ function witUrlFor(wasmUrl) {
  */
 async function readWit(witUrl, opts) {
   if (witUrl === null) return null;
-  const bytes = await readFileUrl(witUrl);
+  const bytes = await readLocal(witUrl);
   if (bytes !== undefined) return bytes === null ? null : new TextDecoder().decode(bytes);
   return fetchOnce(witUrl, opts, async (res) => {
     if (res.status === 404 || res.status === 410) {
-      await res.body?.cancel();
+      await res.body?.cancel().catch(ignore);
       return null;
     }
-    if (!res.ok) throw new Error(`wasmImport: HTTP ${httpStatus(res)} for ${witUrl.href}`);
-    return res.text();
+    if (!res.ok) {
+      await res.body?.cancel().catch(ignore); // the error page is not downloaded
+      throw new Error(`wasmImport: HTTP ${httpStatus(res)} for ${witUrl.href}`);
+    }
+    return readBody(witUrl, () => res.text());
   });
 }
 
@@ -169,7 +231,8 @@ async function readWit(witUrl, opts) {
  * Parse an optional `@N` version suffix from a wasm path string.
  * Returns the clean path and the requested version (or null if absent).
  * @param {string | URL} wasmPath
- * @returns {{ cleanPath: string, requestedVersion: number | null }}
+ * @returns {{ cleanPath: string, requestedVersion: string | null }} the version as its digits,
+ *   leading zeros dropped: compared as text, so a number past 2^53 is not rounded into a match
  */
 function parseVersionSuffix(wasmPath) {
   const raw = typeof wasmPath === "string" ? wasmPath : wasmPath.href;
@@ -177,16 +240,31 @@ function parseVersionSuffix(wasmPath) {
   if (atIdx !== -1) {
     const suffix = raw.slice(atIdx + 1);
     if (/^\d+$/.test(suffix)) {
-      return { cleanPath: raw.slice(0, atIdx), requestedVersion: parseInt(suffix, 10) };
+      return { cleanPath: raw.slice(0, atIdx), requestedVersion: suffix.replace(/^0+(?=\d)/, "") };
     }
   }
   return { cleanPath: raw, requestedVersion: null };
 }
 
 /**
+ * The URL of a `wasmPath` string. A Windows absolute path (`D:\dir\m.wasm`, `D:/dir/m.wasm`) is
+ * a path, not a URL whose scheme is the drive letter; any other string is a URL reference,
+ * resolved against this module (README, "Where your modules live").
+ * @param {string} path
+ * @returns {URL}
+ */
+function urlOf(path) {
+  if (/^[A-Za-z]:[\\/]/.test(path)) {
+    const escaped = path.replace(/\\/g, "/").replace(/%/g, "%25").replace(/#/g, "%23").replace(/\?/g, "%3F");
+    return new URL(`file:///${escaped}`);
+  }
+  return new URL(path, import.meta.url);
+}
+
+/**
  * Assert that a loaded module's exported `version` global matches the requested version.
  * @param {WebAssembly.Exports} rawExports
- * @param {number} requestedVersion
+ * @param {string} requestedVersion
  * @param {string} wasmPath
  */
 function assertVersion(rawExports, requestedVersion, wasmPath) {
@@ -196,7 +274,7 @@ function assertVersion(rawExports, requestedVersion, wasmPath) {
       `wasmImport: version @${requestedVersion} requested for "${wasmPath}" but the module does not export a "version" global`,
     );
   }
-  if (versionExport.value !== requestedVersion) {
+  if (String(versionExport.value) !== requestedVersion) {
     throw new Error(
       `wasmImport: version mismatch for "${wasmPath}" — requested @${requestedVersion}, module exports version ${versionExport.value}`,
     );
@@ -242,10 +320,13 @@ function assertVersion(rawExports, requestedVersion, wasmPath) {
  * @returns {Promise<WebAssembly.Exports | ModuleExports>}
  */
 export async function wasmImport(wasmPath, hostCallbacks = {}, options = {}) {
+  if (typeof wasmPath !== "string" && typeof (/** @type {{ href?: unknown } | null} */ (wasmPath)?.href) !== "string") {
+    throw new TypeError(`wasmImport: wasmPath must be a string or a URL, got ${wasmPath === null ? "null" : typeof wasmPath}`);
+  }
   const opts = resolveOptions(options);
   opts.signal?.throwIfAborted();
   const { cleanPath, requestedVersion } = parseVersionSuffix(wasmPath);
-  const wasmUrl = new URL(cleanPath, import.meta.url);
+  const wasmUrl = urlOf(cleanPath);
 
   // WIT auto-detection: absent → raw exports; any other failure throws (SPEC §2).
   const witUrl = witUrlFor(wasmUrl);
@@ -307,7 +388,15 @@ export function createSingleton(wasmPath, hostCallbacks = {}, options = {}) {
   /** @type {Promise<WebAssembly.Exports | ModuleExports> | null} */
   let _promise = null;
   return () => {
-    if (!_promise) _promise = wasmImport(wasmPath, hostCallbacks, options);
+    if (!_promise) {
+      const load = wasmImport(wasmPath, hostCallbacks, options);
+      _promise = load;
+      // A FAILED load is not kept: the next call tries again. (Kept, one network blip or one
+      // timeout disabled the singleton until the process restarted.)
+      load.catch(() => {
+        if (_promise === load) _promise = null;
+      });
+    }
     return _promise;
   };
 }
@@ -334,6 +423,11 @@ export class InstancePool {
    * @param {LoadOptions} [options] - Load options applied to every instance.
    */
   constructor(wasmPath, hostCallbacks = {}, size = 4, options = {}) {
+    if (!Number.isInteger(size) || size < 1) {
+      throw new TypeError(`InstancePool: size must be a positive integer, got ${String(size)}`);
+    }
+    /** The instances handed out and not yet released. @type {Set<WebAssembly.Exports | ModuleExports>} */
+    this._out = new Set();
     this._wasmPath = wasmPath;
     this._hostCallbacks = hostCallbacks;
     this._size = size;
@@ -349,9 +443,14 @@ export class InstancePool {
   /** @returns {Promise<void>} */
   _ensureInit() {
     if (!this._initPromise) {
-      this._initPromise = Promise.all(
+      const init = Promise.all(
         Array.from({ length: this._size }, () => wasmImport(this._wasmPath, this._hostCallbacks, this._options)),
       ).then(instances => { this._available = [...instances]; });
+      this._initPromise = init;
+      // A FAILED initialization is not kept: the next acquire() tries again.
+      init.catch(() => {
+        if (this._initPromise === init) this._initPromise = null;
+      });
     }
     return this._initPromise;
   }
@@ -364,19 +463,26 @@ export class InstancePool {
   async acquire() {
     await this._ensureInit();
     const free = this._available.pop();
-    if (free !== undefined) return free;
+    if (free !== undefined) {
+      this._out.add(free);
+      return free;
+    }
     return new Promise(resolve => this._waiters.push(resolve));
   }
 
   /**
-   * Release an instance back to the pool.
+   * Release an instance back to the pool. Releasing an instance that is not checked out (a
+   * second release, or an object the pool never handed out) does nothing: counted twice, one
+   * instance would be given to two callers at once.
    * @param {WebAssembly.Exports | ModuleExports} instance
    */
   release(instance) {
+    if (!this._out.has(instance)) return;
     const waiter = this._waiters.shift();
     if (waiter !== undefined) {
-      waiter(instance);
+      waiter(instance); // it stays checked out, now by the waiter
     } else {
+      this._out.delete(instance);
       this._available.push(instance);
     }
   }

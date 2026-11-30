@@ -19,6 +19,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSyn
 import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { isEntry } from "../is-entry.ts";
 
 /** The package's name on npmjs.org: the npm org `synapticforge1` (as binaryang's). JSR's name is `@jrmarcum/universal-wasm-loader`. */
 export const NPM_NAME = "@synapticforge1/universal-wasm-loader";
@@ -82,7 +83,9 @@ export function build(root: string, dist: string): Record<string, unknown> {
   rmSync(dist, { recursive: true, force: true });
   mkdirSync(dist, { recursive: true });
   // jsr.json itself is JSR's manifest, not part of the package.
-  for (const f of [...jsr.publish.include, "LICENSE"]) {
+  // LICENSE is in `publish.include` since 2026-11-30 (the JSR package shipped without it); it is
+  // named here too, once, so the npm package cannot lose it if that list ever does.
+  for (const f of new Set([...jsr.publish.include, "LICENSE"])) {
     if (!existsSync(join(root, f))) throw new Error(`${f} (to ship) does not exist`);
     copyFileSync(join(root, f), join(dist, f));
   }
@@ -96,16 +99,15 @@ export function extractTag(repo: string, tag: string, dir: string): void {
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   const tar = join(dir, "tree.tar");
-  const a = spawnSync("git", ["archive", "--format=tar", "-o", tar, tag], { cwd: repo, encoding: "utf8" });
+  const a = spawnSync("git", ["archive", "--format=tar", "-o", tar, tag], { cwd: repo, encoding: "utf8", timeout: 120000 });
   if (a.status !== 0) throw new Error(`git archive ${tag}: ${(a.stderr || a.error?.message || "").trim()}`);
-  const x = spawnSync("tar", ["-xf", tar, "-C", dir], { encoding: "utf8" });
+  const x = spawnSync("tar", ["-xf", tar, "-C", dir], { encoding: "utf8", timeout: 120000 });
   if (x.status !== 0) throw new Error(`tar: ${x.stderr}`);
   rmSync(tar);
   if (!existsSync(join(dir, "jsr.json"))) throw new Error(`${tag} has no jsr.json (before 1.1.0): not buildable`);
 }
 
-const isMain = process.argv[1] !== undefined &&
-  fileURLToPath(import.meta.url).replace(/\\/g, "/") === process.argv[1].replace(/\\/g, "/");
+const isMain = isEntry(import.meta.url);
 if (isMain) {
   const repo = fileURLToPath(new URL("../..", import.meta.url));
   const at = process.argv.indexOf("--tag");

@@ -82,13 +82,16 @@ jobs:
         id: release
         run: |
           VERSION="$(jq -r .version jsr.json)"
+          # The WHOLE string, checked before it is used for anything (a tag name, an output, a
+          # URL): bash's =~ anchors at the ends of the string, where `grep` reads line by line
+          # and let a value with a newline in it through.
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "::error::jsr.json's version is not X.Y.Z"; exit 1; fi
           TAG="v${VERSION}"
           AT=$(git ls-remote "https://github.com/${GITHUB_REPOSITORY}" "refs/tags/${TAG}" "refs/tags/${TAG}^{}" \
             | awk '{ if ($2 ~ /\^\{\}$/) p = $1; else t = $1 } END { print (p != "" ? p : t) }')
           if [ -z "$AT" ]; then STATE=new; elif [ "$AT" = "$GITHUB_SHA" ]; then STATE=rerun; else STATE=released; fi
           echo "jsr.json ${VERSION}; tag ${TAG} on GitHub: ${AT:-(absent)} -> ${STATE}"
           if [ "$STATE" = released ]; then echo "release=false" >> "$GITHUB_OUTPUT"; exit 0; fi
-          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then echo "::error::not a release version: $VERSION"; exit 1; fi
           echo "release=true" >> "$GITHUB_OUTPUT"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "state=${STATE}" >> "$GITHUB_OUTPUT"
@@ -98,8 +101,10 @@ jobs:
       # skips this: the jobs below skip what is already published.
       - name: Version free on JSR and npm
         if: steps.release.outputs.state == 'new'
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
         run: |
-          VERSION="${{ steps.release.outputs.tag }}"; VERSION="${VERSION#v}"
+          VERSION="${TAG#v}"
           JSR=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -H "Cache-Control: no-cache" "https://api.jsr.io/scopes/jrmarcum/packages/universal-wasm-loader/versions/${VERSION}?cb=${GITHUB_RUN_ID}")
           DOC=$(curl -s -o npm-doc.json -w '%{http_code}' --max-time 30 -H "Cache-Control: no-cache" "https://registry.npmjs.org/@synapticforge1%2Funiversal-wasm-loader?cb=${GITHUB_RUN_ID}")
           case "$DOC" in
@@ -341,11 +346,13 @@ jobs:
       # byte, the dist/ that was packed, installed and run LOCALLY before the push: its digest was
       # committed with the bump (npm-dist.sha256, scripts/npm/digest.ts) and read by `checks`.
       - name: Rebuild dist/ and match the recorded digest
+        env:
+          WANT: ${{ needs.checks.outputs.digest }}
         run: |
           bun scripts/npm/build.ts
           D=$(cd dist && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
-          echo "dist/ digest: $D (npm-dist.sha256: ${{ needs.checks.outputs.digest }})"
-          if [ "$D" != "${{ needs.checks.outputs.digest }}" ]; then echo "::error::dist/ differs from the package the release recorded (npm-dist.sha256)"; exit 1; fi
+          echo "dist/ digest: $D (npm-dist.sha256: $WANT)"
+          if [ -z "$WANT" ] || [ "$D" != "$WANT" ]; then echo "::error::dist/ differs from the package the release recorded (npm-dist.sha256)"; exit 1; fi
           if jq -e 'has("scripts")' dist/package.json > /dev/null; then echo "::error::dist/package.json has scripts: npm would run them"; exit 1; fi
 
       # DIAGNOSTIC (2026-10-21: v1.1.1's first try ended in ENEEDAUTH, npm's silent fallback when

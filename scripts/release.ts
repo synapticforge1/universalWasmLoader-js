@@ -46,7 +46,7 @@ const jsrApi = process.env.JSR_API_URL ?? "https://api.jsr.io";
 const npmRegistry = process.env.NPM_REGISTRY_URL ?? "https://registry.npmjs.org";
 const skipGate = process.env.RELEASE_SKIP_GATE === "1"; // the rehearsal's switch, never CI's
 
-const run = (cmd: string, args: string[]) => spawnSync(cmd, args, { cwd: root, encoding: "utf8", shell: false, env: gitEnv() });
+const run = (cmd: string, args: string[]) => spawnSync(cmd, args, { cwd: root, encoding: "utf8", shell: false, env: gitEnv(), timeout: 120000 });
 const git = (...args: string[]) => run("git", args);
 function refuse(why: string): never {
   console.error(`❌ release refused: ${why}\n   nothing was pushed.`);
@@ -115,7 +115,9 @@ if (!skipGate) {
   const last = git("describe", "--tags", "--abbrev=0", "--match", "v[0-9]*", "HEAD^").stdout.trim();
   const gates: [string, string[]][] = [
     ["privacy", ["run", "privacy", ...(last ? ["--commits", `${last}..HEAD`] : [])]],
+    ["licences", ["run", "licences"]],
     ["gate", ["run", "gate"]],
+    ["host self-check (this machine)", ["host.js", "--self-check"]],
     ["gates:selftest", ["run", "gates:selftest"]],
     ["compat:selftest", ["run", "compat:selftest"]],
     ["release:selftest", ["run", "release:selftest"]],
@@ -129,7 +131,7 @@ if (!skipGate) {
   ];
   for (const [name, args] of gates) {
     // [win-x64, win-arm64] bun is a .cmd shim on Windows: it starts only through a shell.
-    const r = spawnSync("bun", args, { cwd: root, stdio: "inherit", shell: process.platform === "win32", env: gitEnv() });
+    const r = spawnSync("bun", args, { cwd: root, stdio: "inherit", shell: process.platform === "win32", env: gitEnv(), timeout: 1200000 });
     if (r.status !== 0) refuse(`${name} failed`);
   }
   console.log(`✓ every gate: ${gates.map(([n]) => n).join(", ")}`);

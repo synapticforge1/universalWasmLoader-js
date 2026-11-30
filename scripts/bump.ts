@@ -20,7 +20,7 @@
  * Written on `node:` builtins only, so it runs on Bun, Node and Deno alike.
  */
 import { spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { judge, lastTag } from "./compat.ts";
@@ -31,7 +31,7 @@ import { check as reviewGate } from "./review-gate.ts";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const manifestPath = fileURLToPath(new URL("../jsr.json", import.meta.url));
 
-const git = (...args: string[]) => spawnSync("git", args, { cwd: root, encoding: "utf8" });
+const git = (...args: string[]) => spawnSync("git", args, { cwd: root, encoding: "utf8", timeout: 60000 });
 
 const kind = (process.argv[2] ?? "").toLowerCase();
 if (kind !== "patch" && kind !== "minor" && kind !== "major") {
@@ -100,20 +100,30 @@ writeFileSync(manifestPath, updated);
 
 // The digest of the npm package of THIS version, committed with it: `release` proves that dist/
 // and CI's npm job must rebuild it byte for byte before it may publish (scripts/npm/digest.ts).
+const digestPath = `${root}/${DIGEST_FILE}`;
+const digestBefore = existsSync(digestPath) ? readFileSync(digestPath, "utf8") : null;
+/** Puts both files back as they were and unstages them: a failed bump leaves nothing bumped. */
+const putBack = (): void => {
+  writeFileSync(manifestPath, text);
+  if (digestBefore === null) rmSync(digestPath, { force: true });
+  else writeFileSync(digestPath, digestBefore);
+  git("reset", "-q", "--", "jsr.json", DIGEST_FILE);
+};
 let digest: string;
 try {
   build(root, `${root}/dist`);
   digest = writeDigest(root, `${root}/dist`);
 } catch (e) {
-  writeFileSync(manifestPath, text); // nothing is left half-bumped
-  console.error(`❌ bump ${kind} refused: the npm package could not be built: ${(e as Error).message}\n   jsr.json was put back.`);
+  putBack();
+  console.error(`❌ bump ${kind} refused: the npm package could not be built: ${(e as Error).message}\n   jsr.json and ${DIGEST_FILE} were put back.`);
   process.exit(1);
 }
 
 const add = git("add", "jsr.json", DIGEST_FILE);
 const commit = add.status === 0 ? git("commit", "-q", "-m", `bump to v${to}`) : add;
 if (commit.status !== 0) {
-  console.error(`❌ bump: jsr.json says ${to} but the commit failed:\n${commit.stderr || commit.stdout}`);
+  putBack();
+  console.error(`❌ bump ${kind} failed: the commit was refused (a hook?), so jsr.json and ${DIGEST_FILE} were put back:\n${commit.stderr || commit.stdout}`);
   process.exit(1);
 }
 console.log(`✅ jsr.json → ${to}  (${kind} bump from ${from}), ${DIGEST_FILE} ${digest.slice(0, 12)}…, committed as "bump to v${to}"`);

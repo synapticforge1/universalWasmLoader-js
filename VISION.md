@@ -45,8 +45,8 @@ No nesting (`imports.env`), no namespace keys, no ABI flags. This is the intende
 
 ### 4. Zero configuration
 
-No options object. No ABI selection. No explicit WIT path. The loader detects and applies everything from the module's companion `.wit` file automatically. If dependent tooling adds new ABI profiles or loader features in the future, they MUST be auto-detected — never surfaced as user-facing options.
+No ABI selection. No explicit WIT path. The loader detects and applies everything from the module's companion `.wit` file automatically. Since SPEC 4.0.0 there is ONE optional third argument, `options` (`timeoutMs`, `signal`), and it governs only how long a fetch may take and how it is cancelled (SPEC §11): nothing about the module, its ABI or its types is ever an option. If dependent tooling adds new ABI profiles or loader features in the future, they MUST be auto-detected — never surfaced as user-facing options.
 
 ### 5. Progressive disclosure
 
-The `createSingleton` and `InstancePool` utilities follow the same principle — the only arguments are the path and optional host callbacks. Advanced lifecycle management (caching, pooling) is available but does not add API surface complexity for users who don't need it.
+The `createSingleton` and `InstancePool` utilities follow the same principle — the arguments are the path, optional host callbacks, and the same optional fetch `options` (`InstancePool` adds its size). Advanced lifecycle management (caching, pooling) is available but does not add API surface complexity for users who don't need it.
