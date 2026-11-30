@@ -41,6 +41,8 @@ export interface ReleaseConfig {
   dryRun: boolean;
   jsrPackage: string;
   npmPackage: string;
+  /** The README's `Tested on:` lines joined with `|`; undefined when the workflow passed none. */
+  testedOn?: string | undefined;
   githubApi: string;
   requestMs: number;
   log: (line: string) => void;
@@ -107,12 +109,26 @@ async function requireTag(cfg: ReleaseConfig, when: string): Promise<void> {
   cfg.log(`tag ${cfg.tag} = ${tagSha} (${when})`);
 }
 
-/** The text on top of the generated notes: where this version is being published. */
-export function releaseBody(cfg: Pick<ReleaseConfig, "jsrPackage" | "npmPackage">, version: string): string {
+/**
+ * The README's `Tested on:` lines as the workflow passes them (`TESTED_ON`, joined with `|`), one
+ * per platform actually run (workspace letter H37, owner 2026-11-19). Nothing is claimed for a
+ * platform with no line: the page says the others are not yet tested.
+ */
+export function testedOnLines(joined: string | undefined): string[] {
+  const lines = (joined ?? "").split("|").map((l) => l.trim()).filter((l) => /^Tested on:\s*\S/.test(l));
+  return lines.length > 0
+    ? [...lines, "Other platforms: not yet tested."]
+    : ["Tested on: not recorded for this release (see the README). Other platforms: not yet tested."];
+}
+
+/** The text on top of the generated notes: where this version is being published, and what it was tested on. */
+export function releaseBody(cfg: Pick<ReleaseConfig, "jsrPackage" | "npmPackage" | "testedOn">, version: string): string {
   return [
     `Published as \`${cfg.jsrPackage}@${version}\` on [JSR](https://jsr.io/${cfg.jsrPackage}@${version}) and`,
     `\`${cfg.npmPackage}@${version}\` on [npm](https://www.npmjs.com/package/${cfg.npmPackage}/v/${version}), the same files, both with provenance`,
     "(the page is made from the tag before the upload; the publish follows in the same run).",
+    "",
+    ...testedOnLines(cfg.testedOn).map((l) => `- ${l}`),
   ].join("\n");
 }
 
@@ -210,6 +226,7 @@ export async function configFromEnv(env: NodeJS.ProcessEnv, argv: string[]): Pro
     dryRun: argv.includes("--dry-run"),
     jsrPackage: names.jsr,
     npmPackage: names.npm,
+    testedOn: env.TESTED_ON || undefined,
     githubApi: env.GITHUB_API_URL ?? "https://api.github.com",
     requestMs: Number(env.RELEASE_REQUEST_MS ?? 30_000),
     log: (line) => console.log(line),

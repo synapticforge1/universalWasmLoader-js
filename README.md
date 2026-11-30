@@ -259,19 +259,35 @@ It also runs the previous release's tests against the new code.
 
 ## Publishing
 
-Releases are made by GitHub Actions, never from a developer's machine, in this order: CI checks
-the pushed commit, then CI creates the version tag, then the GitHub Release page from that tag,
-then publishes to JSR and npm in parallel, with OIDC provenance on both (npm through trusted
-publishing) — no stored token. The jobs that hold the publishing credential run only tools pinned
-by version and sha256.
+Every release is preceded by five reviews of everything since the previous one (correctness,
+hardening, licensing, security, privacy), each repeated on the fixes until a pass finds nothing.
+Every gate and every test suite then runs on the maintainer's machine; the release tooling refuses
+a version whose review is not complete.
 
-Every release is preceded by a security review and a hardening review of everything since the
-previous release, each repeated until a round of reviewers finds nothing, and recorded in the
-release's entry in `cmem/release.md`; the tooling and CI refuse a version without that record.
+GitHub Actions only publishes, never a developer's machine and never with a stored token: it
+verifies the version, creates the version tag, then the GitHub Release page from that tag, then
+publishes to JSR and npm in parallel, with OIDC provenance on both (npm through trusted
+publishing). It skips a version already published. The npm job rebuilds the package and refuses
+to publish unless it is byte-identical to the one that was tested (`npm-dist.sha256`). The jobs
+that hold the publishing credential run only tools pinned by version and sha256.
 
 To release a new version: `bun run bump patch|minor|major` (the level is required; it checks the
-review record and the API floor, raises `version` in `jsr.json` and commits `bump to vX.Y.Z`), then
-`bun run release` (it checks, then pushes `main` — no tag; CI does the rest).
+review and the API floor, raises `version` in `jsr.json`, records the npm package's digest and
+commits `bump to vX.Y.Z`), then `bun run release` (every gate, then it pushes `main` — no tag; CI
+does the rest).
+
+## Tested on
+
+What the loader computes is tested once per JavaScript engine: JavaScriptCore (Bun) and V8 (every
+current Node LTS line, and Deno). The one module that touches the operating system, `host.js`, is
+tested per OS. A platform without a line below is not yet tested, not unsupported.
+
+Tested on: Windows 11 Pro 10.0.26300 (win-x64), the full suite on Bun, Node 22 / 24 / 26 and Deno
+Tested on: Ubuntu 26.04.1 LTS under WSL (linux-x64), the full suite on Bun
+
+To check a machine of your own: `node host.js --self-check` (or `bun`, or `deno run -A`) inside the
+installed package. It writes one small file in the system temp folder, reads it back, removes it,
+and makes no network request.
 
 ## Development
 
@@ -280,8 +296,10 @@ Bun is the development runtime; the code and tests also run on Node and Deno.
 ```sh
 bun install          # dev dependencies (TypeScript, @types/node, Biome); the tests need none
 bun run gate         # type check (incl. the shipped JS), Biome lint, manifest, API-surface
-                     # snapshot, fixture stamp, browser check, tests on Bun
+                     # snapshot, fixture stamp, host gate, browser check, tests on Bun
 bun run compat       # API floor since the last release + that release's tests on this code
+bun run privacy      # no secret, personal address or machine path in any tracked file
+bun run gates:selftest    # the review, privacy, host and npm-digest gates, each shown able to fail
 bun run release:selftest  # the release script (GitHub REST API) against a mock API
 bun run test:node    # the same tests on Node   (node --test; needs Node on PATH, see below)
 bun run test:deno    # the same tests on Deno   (deno test)

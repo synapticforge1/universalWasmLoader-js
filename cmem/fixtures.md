@@ -13,6 +13,23 @@ built them, the git blob id of each source, and the sha256 of every fixture file
   unstamped `.wasm` / `.wit` / `.wat` in `tests/`. Inverted 2026-10-12 (one flipped byte + one
   stray `.wit` → both named, exit 1).
 
+## The 2026-11-30 re-stamp (workspace item C49)
+
+wasmtk rewrote its history a third time on 2026-11-20 (a login name and a volume serial in 4 old
+test files), so `4a5c3cf668d` no longer exists; its twin is **`5ea819768c21304c114cb07276fb938081122caf`**
+(`v2.0.3-64-g5ea81976`, the same commit date 2026-10-09T20:13:12-04:00). Measured 2026-11-30:
+
+- GitHub's `main` of `synapticforge1/wasmtk` equals the sibling's `origin/main` (`ls-remote`), and
+  the new commit is an ancestor of it.
+- The five source blob ids at the new commit equal the stamp's `sources`, all five.
+- `bun scripts/regen-fixtures.ts <scratch clone at the new commit>` rebuilt all ten `.wasm` /
+  `.wit` **byte-identical**: only the stamp's `commit` and `describe` lines changed
+  (`git diff tests/`), and `bun run fixtures` reads 12 of 12.
+
+The ports copy `tests/fixtures.json` again (their `files` hashes are unchanged). COPY the stamp,
+never regenerate it and expect equality: `describe`'s abbreviation length depends on the clone
+(loader-dart's finding, 2026-10-26).
+
 ## The 2026-10-26 re-stamp (H7 / drift X8 / ledger C11)
 
 wasmtk rewrote its history twice (2026-10-23, 2026-10-26: paths only), so `f50c8e4` no longer

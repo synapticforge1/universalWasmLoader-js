@@ -7,12 +7,21 @@ not copied: this package is hand-written JavaScript + `.d.ts`, so nothing is com
 
 ## The package
 
-| | |
-| --- | --- |
-| name | **`@synapticforge1/universal-wasm-loader`** — npm org `synapticforge1` (binaryang's pattern: npm org + the JSR package name). FREE on registry.npmjs.org on 2026-10-21 (404) |
-| contents | exactly JSR's `publish.include` (the 4 `.js` + 4 `.d.ts`, README, SPEC) + `LICENSE`; 12 files, 16.8 KiB (2026-10-21) |
-| manifest | `dist/package.json` GENERATED from `jsr.json` by `scripts/npm/build.ts` `npmManifest()`: the version has one source; `exports: { ".": { types, default } }` (types read from the file's `@ts-self-types`), `license: MIT`, `engines.node >=22.18`, repository / homepage / bugs on `synapticforge1/universalWasmLoader-js`, `publishConfig: { access: public, provenance: true }`. No `bin`. The repo's own `package.json` stays private (`bun run manifest`) |
-| reference | JSR's own npm build (`npm.jsr.io/@jsr/jrmarcum__universal-wasm-loader`) has the same files minus LICENSE plus `jsr.json`, and the same single `.` export |
+- name
+  - : **`@synapticforge1/universal-wasm-loader`** — npm org `synapticforge1` (binaryang's pattern:
+    npm org + the JSR package name). FREE on registry.npmjs.org on 2026-10-21 (404)
+- contents
+  - : exactly JSR's `publish.include` (5 `.js` + 5 `.d.ts` since `host.js`, 2026-11-30; README, SPEC) + `LICENSE` + the generated `package.json`: 14 files (12 until then),
+    16.8 KiB (2026-10-21)
+- manifest
+  - : `dist/package.json` GENERATED from `jsr.json` by `scripts/npm/build.ts` `npmManifest()`: the
+    version has one source; `exports: { ".": { types, default } }` (types read from the file's
+    `@ts-self-types`), `license: MIT`, `engines.node >=22.18`, repository / homepage / bugs on
+    `synapticforge1/universalWasmLoader-js`, `publishConfig: { access: public, provenance: true }`.
+    No `bin`. The repo's own `package.json` stays private (`bun run manifest`)
+- reference
+  - : JSR's own npm build (`npm.jsr.io/@jsr/jrmarcum__universal-wasm-loader`) has the same files
+    minus LICENSE plus `jsr.json`, and the same single `.` export
 
 ## Build and proof
 
@@ -50,14 +59,24 @@ the same time. publishing at different times is an issue." `publish.yml` from th
 upload already made, `release` follows the registries; 🔁 **and again 2026-11-10** for H33 — a push
 of `main` (not a tag) starts it, `checks` → CI makes the tag → the page → JSR ∥ npm, and the
 recovery dispatch is gone (a re-run of the failed job replaces it): [release.md](release.md)
-§ "How a release runs"). The 2026-10-21 shape, kept as history:
+§ "How a release runs"). 🔁 **And 2026-11-30 (letter H37 (e)):** CI no longer builds or proves the
+tarball. `bun run npm:prove` runs locally in `bun run release`; `bun run bump` commits the
+package's digest in `npm-dist.sha256` (`scripts/npm/digest.ts`), and the `npm` job rebuilds `dist/`
+and publishes only if it matches. A shipped file whose working bytes differ from git's (CRLF) is
+refused before the digest is written. The 2026-10-21 shape, kept as history:
 
-| job | does |
-| --- | --- |
-| `verify` | tag = `jsr.json` version; the version FREE on both registries (JSR and npm answer 404 for a missing version, measured); `bun run gate`; `compat --release`; `npm:prove`; the JSR dry run. Publishes nothing |
-| `jsr` | after `verify`: `deno publish` (OIDC), the Rekor read-back |
-| `npm` | after `verify`, IN PARALLEL with `jsr`: `npm:build`, `npm publish` by **trusted publishing** (OIDC, no token, npm ≥ 11.5), the attestation read-back (`dist.attestations.provenance.predicateType`) |
-| `release` | after BOTH: `release/<tag>` and the GitHub Release |
+- `verify`
+  - does: tag = `jsr.json` version; the version FREE on both registries (JSR and npm answer 404 for
+    a missing version, measured); `bun run gate`; `compat --release`; `npm:prove`; the JSR dry run.
+    Publishes nothing
+- `jsr`
+  - does: after `verify`: `deno publish` (OIDC), the Rekor read-back
+- `npm`
+  - does: after `verify`, IN PARALLEL with `jsr`: `npm:build`, `npm publish` by **trusted
+    publishing** (OIDC, no token, npm ≥ 11.5), the attestation read-back
+    (`dist.attestations.provenance.predicateType`)
+- `release`
+  - does: after BOTH: `release/<tag>` and the GitHub Release
 
 - **No on/off switch.** The `NPM_PUBLISH` variable gate (binaryang's design) was REMOVED: a gate
   that silently skips npm is how 1.1.1 reached JSR alone. A variable named `NPM_PUBLISH` (the owner

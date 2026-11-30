@@ -23,6 +23,8 @@
 import { parseWit } from "./wit-parser.js";
 import { buildComponentImportEnv, buildComponentExportProxy } from "./abi.js";
 import { buildWasiShim } from "./wasi.js";
+// Reading a file and fetching a URL: the only calls to the system, both in host.js (letter H39).
+import { fetchUrl, readFileUrl } from "./host.js";
 
 /**
  * Call the reactor `_initialize` export once, if present (SPEC §10). `wasmtk modc`
@@ -34,30 +36,6 @@ import { buildWasiShim } from "./wasi.js";
 function callInitialize(rawExports) {
   const init = rawExports._initialize;
   if (typeof init === "function") init();
-}
-
-/**
- * Read a `file:` URL from disk where the host has a file system (Node, Bun, Deno).
- * Node's `fetch` rejects `file:` URLs, so they cannot go through `fetch` there.
- * `node:fs/promises` is imported only here, when a `file:` URL is actually read,
- * so the module still loads in a browser.
- *
- * Returns `undefined` when the URL is not a `file:` URL or the host has no
- * `process` (a browser), so the caller falls back to `fetch`. Returns `null`
- * when the file does not exist (the `fetch` 404 equivalent); any other read
- * error is thrown.
- * @param {URL} url
- * @returns {Promise<Uint8Array<ArrayBuffer> | null | undefined>}
- */
-async function readFileUrl(url) {
-  if (url.protocol !== "file:" || typeof globalThis.process === "undefined") return undefined;
-  const { readFile } = await import("node:fs/promises");
-  try {
-    return new Uint8Array(await readFile(url));
-  } catch (e) {
-    if (/** @type {{ code?: string }} */ (e)?.code === "ENOENT") return null;
-    throw e;
-  }
 }
 
 /** The default per-fetch time limit (SPEC 4.0.0 §11). */
@@ -109,7 +87,7 @@ async function fetchOnce(url, opts, use) {
   };
   let res;
   try {
-    res = await fetch(url, { signal });
+    res = await fetchUrl(url, signal);
   } catch (e) {
     throw why(e) ?? new Error(`wasmImport: could not fetch ${url.href}: ${/** @type {Error} */ (e)?.message ?? e}`, { cause: e });
   }

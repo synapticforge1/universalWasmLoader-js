@@ -10,11 +10,12 @@
  * The level is the owner's and is REQUIRED: there is no default (U1).
  *
  * GATED, in this order: it refuses a tree with any change or untracked file (the bump is its own
- * commit, U2 / U3); it REFUSES when `cmem/release.md` has no entry for the new version recording
- * its security review and its hardening review, each ended by an empty round (`release-record.ts`;
- * workspace `review-process.md`, letter H35); then it runs `compat.ts` against the last release
- * tag (letter H6) and REFUSES when the bump is below the surface floor, when a patch/minor meets
- * red previous-tag tests, or when `api-surface.json` is stale. Nothing is written on a refusal. `bun run release` then pushes `main`; CI tags and publishes.
+ * commit, U2 / U3); it REFUSES unless the review gate passes (`review-gate.ts`: the five required
+ * reviews are complete on this commit; workspace `review-process.md` § 9, letter H37 (d)); then
+ * it runs `compat.ts` against the last release tag (letter H6) and REFUSES when the bump is below
+ * the surface floor, when a patch/minor meets red previous-tag tests, or when `api-surface.json`
+ * is stale. Nothing is written on a refusal. `bun run release` then runs every gate and pushes
+ * `main`; CI tags and publishes.
  *
  * Written on `node:` builtins only, so it runs on Bun, Node and Deno alike.
  */
@@ -23,7 +24,9 @@ import { readFileSync, writeFileSync } from "node:fs";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { judge, lastTag } from "./compat.ts";
-import { reviewProblemsHere } from "./release-record.ts";
+import { build } from "./npm/build.ts";
+import { DIGEST_FILE, driftFromGit, writeDigest } from "./npm/digest.ts";
+import { check as reviewGate } from "./review-gate.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const manifestPath = fileURLToPath(new URL("../jsr.json", import.meta.url));
@@ -63,12 +66,25 @@ if (kind === "major") {
 }
 const to = `${major}.${minor}.${patch}`;
 
-// The two required reviews are recorded in the release's entry BEFORE the bump (letter H35).
-// Checked before the compatibility gate: it is one file read, and its refusal should not come
-// after a report that reads like a pass.
-const unreviewed = reviewProblemsHere(to);
-if (unreviewed.length > 0) {
-  console.error([`❌ bump ${kind} refused: ${to} is not ready for release (workspace review-process.md § 0):`, ...unreviewed.map((p) => `  ${p}`)].join("\n"));
+// The review gate first (letter H37 (d)): the five required reviews are complete on this commit.
+// Before the compatibility gate: its refusal should not come after a report that reads like a pass.
+const review = reviewGate(root);
+if (review.refusals.length > 0) {
+  console.error([`❌ bump ${kind} refused: ${to} is not ready for release (the review gate):`, ...review.refusals.map((p) => `  ${p}`)].join("\n"));
+  process.exit(1);
+}
+
+// The npm package is built from the working copy: every shipped file must be, byte for byte, what
+// git holds, or no clean checkout (CI's) can rebuild the digest recorded below.
+let drift: string[];
+try {
+  drift = driftFromGit(root);
+} catch (e) {
+  console.error(`❌ bump ${kind} refused: ${(e as Error).message}`);
+  process.exit(1);
+}
+if (drift.length > 0) {
+  console.error(`❌ bump ${kind} refused: the working copy of ${drift.join(", ")} is not what git holds (line endings?).\n   Restore each with: git show HEAD:<file> > <file>`);
   process.exit(1);
 }
 
@@ -82,11 +98,23 @@ if (problems.length > 0) {
 const updated = text.replace(/("version"\s*:\s*)"\d+\.\d+\.\d+"/, `$1"${to}"`);
 writeFileSync(manifestPath, updated);
 
-const add = git("add", "jsr.json");
+// The digest of the npm package of THIS version, committed with it: `release` proves that dist/
+// and CI's npm job must rebuild it byte for byte before it may publish (scripts/npm/digest.ts).
+let digest: string;
+try {
+  build(root, `${root}/dist`);
+  digest = writeDigest(root, `${root}/dist`);
+} catch (e) {
+  writeFileSync(manifestPath, text); // nothing is left half-bumped
+  console.error(`❌ bump ${kind} refused: the npm package could not be built: ${(e as Error).message}\n   jsr.json was put back.`);
+  process.exit(1);
+}
+
+const add = git("add", "jsr.json", DIGEST_FILE);
 const commit = add.status === 0 ? git("commit", "-q", "-m", `bump to v${to}`) : add;
 if (commit.status !== 0) {
   console.error(`❌ bump: jsr.json says ${to} but the commit failed:\n${commit.stderr || commit.stdout}`);
   process.exit(1);
 }
-console.log(`✅ jsr.json → ${to}  (${kind} bump from ${from}), committed as "bump to v${to}"`);
-console.log("   next: bun run release   (pushes main; CI checks, tags, makes the page, publishes)");
+console.log(`✅ jsr.json → ${to}  (${kind} bump from ${from}), ${DIGEST_FILE} ${digest.slice(0, 12)}…, committed as "bump to v${to}"`);
+console.log("   next: bun run release   (every gate here, then pushes main; CI verifies the version, tags, makes the page, publishes)");

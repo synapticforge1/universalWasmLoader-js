@@ -85,8 +85,9 @@ change above (breaking vs. 2.x). The nine ports re-align to 4.0.0 (ledger row C2
 (`math_50` / `booleans_50` / `strings_50` / `imports_50` / `wasi_io_50`, plus the hand-written
 `init_check`) and the lifecycle scenarios (`createSingleton`, `InstancePool`).
 
-**Current (2026-11-07, 2.0.0): 73 tests, 73/73 on Bun 1.4.4, Node 22, 24 and 26 (`bun run lts`:
-3 LTS lines), Deno 2.9.8.** Beside the reference calls they cover the SPEC 4.0.0 refusals (§2
+**Current (2026-11-30): 73 tests, 73/73 on Bun 1.4.5, Node 22, 24 and 26 (`bun run lts`:
+3 LTS lines), Deno 2.9.8; on Ubuntu 26.04.1 under WSL, Bun 1.4.4, 73/73
+([platforms.md](platforms.md)).** Beside the reference calls they cover the SPEC 4.0.0 refusals (§2
 absent-vs-failed `.wit` and strict parsing, §4 host callbacks and their return values and
 typed-call arguments, §11 time limit and abort — [spec-4.0.0.md](spec-4.0.0.md)) and the http
 `fetch` path, on a local `node:http` server; so `test:deno` needs `--allow-net=127.0.0.1` and
@@ -95,18 +96,19 @@ headless Chrome 156, Edge 157, Firefox 159, ESR 153: the 58 tests that need no N
 (open-work: not yet a gate; 🔒 Bun stands for Safari). Counts before: 24 (2026-10-12), 28
 (2026-10-26), 63 → 73 (2026-11-07). The fixtures are
 the stamped reference set every port copies, regenerated 2026-10-12 from wasmtk `f50c8e4` and
-re-stamped byte-identical 2026-10-26 from its post-purge twin `4a5c3cf668d`
-([fixtures.md](fixtures.md)). The shipped `.js` is type-checked (`checkJs`) and linted by Biome
+re-stamped byte-identical twice as wasmtk rewrote its history: 2026-10-26, and 2026-11-30 from
+`5ea819768c21` ([fixtures.md](fixtures.md)). The shipped `.js` is type-checked (`checkJs`) and linted by Biome
 since 2026-10-13 ([linting.md](linting.md)).
 
 ## Release flow
 
 `jsr.json` version is the package version (since 2026-10-12; `deno.json` before). 🔒 **Since
 2026-11-10, the owner's order (workspace letter H33):** `bun run bump <level>` (the level is
-required) checks the review record ([release.md](release.md) § "An entry's shape"), runs the
-compatibility gate ([compat-gate.md](compat-gate.md)) and commits `bump to vX.Y.Z`; `bun run release` checks everything it can locally and pushes `main` ONLY; `publish.yml`
-on that push runs `checks` → CI makes the tag → the GitHub Release page from the tag → JSR ∥ npm
-with OIDC provenance, both read back. Nothing is tagged from a machine. Slot by slot, what was
+required) runs the review gate and the compatibility gate ([compat-gate.md](compat-gate.md)),
+records the npm package's digest and commits `bump to vX.Y.Z`; `bun run release` runs EVERY gate
+and suite locally and pushes `main` ONLY; `publish.yml` on that push only publishes (since
+2026-11-30, letter H37): it verifies the version → makes the tag → the GitHub Release page from
+the tag → JSR ∥ npm with OIDC provenance, both read back. Nothing is tagged from a machine. Slot by slot, what was
 measured and what is still to measure: [release.md](release.md) § "How a release runs"; every
 release: [release.md](release.md) § "Release History". `bun run release` spawns plain `git`; on
 this exFAT drive that works because the system git config holds a `safe.directory` wildcard for

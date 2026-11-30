@@ -5,10 +5,23 @@ Rules, not lessons (the lessons are [best-practices.md](best-practices.md)). The
 beside it (the workspace moved into its own repository on 2026-11-19, letters H41 / H42); where
 this file is silent, the floor applies. Written 2026-10-12 (letter H6).
 
+## Session start and end
+
+- **Start:** `STATE.md`, `INDEX.md`, then `../../workspace/cmem/workspace-correspondence.md` (every
+  line whose "to" names this repo, or whose subject touches the work) and that item's file in
+  `../../workspace/cmem/letters/` (🔒 owner, 2026-10-26; read again before each new work item).
+- **An answer** is ONE bullet appended under `## Answers` in the item's file; only the item's
+  creator closes it. That file is the one write this repo's session makes outside the repo.
+  Nothing is ever written into this repo from outside (owner, 2026-09-20).
+- **End:** rewrite `STATE.md`, move closed items to `archive/`, run `bun run cmem` and fix what it
+  reports, leave the scratchpad empty.
+- The root `CLAUDE.md` is untracked and holds two links, to `STATE.md` and `INDEX.md`, nothing else.
+
 ## Git
 
 - **Branch → gate → `merge --no-ff` to `main`**, docs and memory in the same commit as the code
-  they describe. Commit granularity is decided before editing (no hunk staging here).
+  they describe. Commit granularity is decided before editing (no hunk staging here). The merge
+  and every push follow the owner's words below: a "push" does not merge.
 - **Messages go through a file**: `git commit -F <file>` written with `Write`; never a heredoc,
   never `-m` with backticks or `$`.
 - **Nothing is pushed, tagged or published unless the owner says so.** The `jsr.json` version line
@@ -21,12 +34,14 @@ this file is silent, the floor applies. Written 2026-10-12 (letter H6).
 
 ## The gate
 
-- **The local gate is CI's gate**: the `gates` steps of `.github/workflows/ci.yml` —
-  `bun run check`, `manifest`, `surface --check`, `fixtures`, `compat:selftest`, `release:selftest` (since 2026-11-09), `reviews:selftest` (since 2026-11-13), `compat`, `browser`, `test`, `npm:prove`,
-  `lint`, `publish:dry` — plus the `runtimes` matrix (`bun run test:node` with a Node on PATH,
-  `test:deno`; `bun run lts` for every Node LTS line). Run on the COMMITTED tree, after the last edit.
-- **Diff the output, not the exit code**: 73 tests on every runtime (2026-11-07; 28 from 2026-10-26, 24 from 2026-10-12); a lower count is a
-  failure even at exit 0.
+- **Every gate runs locally; CI only publishes** (🔒 owner, 2026-11-17, letter H37 (e); there is
+  no `ci.yml` since 2026-11-30). Before a commit: `bun run gate` (`check`, `lint`, `manifest`,
+  `surface --check`, `fixtures`, `host`, `browser`, `test`). Before a push of code, and always in
+  `bun run release`: also `privacy`, `gates:selftest`, `compat:selftest`, `release:selftest`,
+  `compat`, `npm:prove`, `publish:dry`, `cmem`, `lts` (every Node LTS line) and `test:deno`.
+  Run on the COMMITTED tree, after the last edit.
+- **Diff the output, not the exit code**: 73 tests on every runtime (2026-11-30); a lower count is
+  a failure even at exit 0.
 - **Every bump goes through `bun run bump <level>`** (the level is required; gated,
   [compat-gate.md](compat-gate.md); it commits `bump to vX.Y.Z` itself). An intended
   surface change re-baselines `api-surface.json` in its own commit, with the reason, first.
@@ -67,13 +82,12 @@ this file is silent, the floor applies. Written 2026-10-12 (letter H6).
     the release step ([overview.md](overview.md) § Release flow).
 11. 🔒 **Every Bun-version notation is the latest installed Bun** (owner, 2026-11-09, letter H31:
     "update any notations on bun version to the latest installed version always"): the pins
-    (`publish.yml` `BUN_VERSION` + `BUN_SHA256`, moved together as in 10), the CI installer tags
-    and matrix name (`ci.yml`), and a minimum supported Bun if one is ever declared (none today).
+    (`publish.yml` `BUN_VERSION` + `BUN_SHA256`, moved together as in 10) and a minimum supported
+    Bun if one is ever declared (none today).
     They move at the first session after the owner installs a newer Bun, gate first, never
     mid-release; `bun --version` is the measurement. A DATED test result that names a Bun (e.g.
     `check-browser.ts`'s "measured 2026-10-12 with Bun 1.4.3") stays until that test is re-run.
-    1.4.4 everywhere, measured 2026-11-09.
-
+    1.4.5, measured 2026-11-30 (its Linux archive's sha256 = the publisher's `SHASUMS256.txt`).
 12. 🔒 **Scratch space is bounded and cleaned by the session that used it** (owner, 2026-11-19,
     letter H43, workspace Tooling rule 15). Throwaway files go only in the session's own scratchpad
     folder, never another temp location; 200 MB per session folder. A one-time script is deleted
@@ -111,24 +125,28 @@ this file is silent, the floor applies. Written 2026-10-12 (letter H6).
   and every commit message — 0 hits (a control pattern hits). Still no purge needed.
 - `.claude/settings.local.json` is per-machine and gitignored (2026-10-26, H25 (b)'s lesson).
 
-## Owner commands: "commit", "push", "release" (owner, 2026-11-10)
+## Owner commands: "commit", "push", "merge to main", "release"
 
-🔒 Written into every project by the workspace session on the owner's direction (2026-11-10:
-"please write that into each project"; workspace `cmem/working-rules.md` Tooling rule 12, letter
-H34). When the owner says:
+🔒 Owner, 2026-11-10 (letter H34), amended 2026-11-27 (letter H44, workspace Tooling rule 12):
+"pushing should mean push to the branch on github. 'merge to main' should merge the branch to main
+and prune the branch afterwards." When the owner says:
 
-- **"commit"** — first run "update the project memory files" (re-derive this repo's `cmem/` from
-  its current state), then commit to the branch being worked on. Nothing is pushed.
-- **"push"** — perform "commit", then merge the branch into `main`, then push `main` (and the
-  working branch) to GitHub (`origin`) and read it back with `git ls-remote`.
-- **"release"** — perform "push", then the release process: the workspace's
-  `cmem/release-process.md` §§ 5–8 — CI checks first, then CI pushes the tag, then the GitHub
-  Release page from the tag, then the publish to the registry — recorded in `cmem/release.md`
-  § "Release History" (newest first, a summary of what changed). The level (patch / minor /
-  major) is the owner's: ask if it was not given.
+- **"commit"**: first "update the project memory files" (re-derive this repo's `cmem/` from its
+  current state), then commit to the working branch. Nothing reaches GitHub.
+- **"push"**: "commit", then push the working branch to ITS OWN branch on GitHub and read it back
+  with `git ls-remote`. Nothing is merged; `main` does not change.
+- **"merge to main"**: "push", then in this order: merge the work branch into `main`; push `main`
+  and read it back; delete the work branch on GitHub, then locally with `git branch -d` (it
+  refuses an unmerged branch; never `-D`).
+- **"release"**: "merge to main" when the work is on a work branch, then the release process
+  ([release.md](release.md)). The release runs from `main`. The level (patch / minor / major) is
+  the owner's: ask if it was not given.
 
-Each command includes the one before it, and none goes further than its own word (a "commit"
-never pushes, a "push" never releases). This repo's own gate and merge rules apply at each step.
+Each command includes the one before it, and none goes further than its own word. Only the work
+branch that "merge to main" has just merged is deleted: release branches and review branches kept
+on GitHub as a record stay, and old branches are cleared only on the owner's word. On `main`
+already: "push" pushes `main`, and "merge to main" has nothing to merge or delete. This repo's own
+gate and merge rules apply at each step. A push of `main` is what starts `publish.yml`.
 
 ## Owner commands: the seven review words (owner, 2026-11-17, letter H37)
 
@@ -146,4 +164,41 @@ class re-reviews the fixes only; the first empty re-review ends it, then the ful
 Findings live in the git-ignored `cmem/review-issues.md`. Fixes are made on a local review branch,
 merged to `main` when the review is complete. A reviewing agent never commits, pushes or releases.
 All five are required before every release.
+
+
+## Project memory: the policy and the two triggers
+
+Moved here from `INDEX.md` on 2026-11-30 (the memory guide, letter H38 step 2: the index is a
+router). The layout, the limits and the session routine are in the workspace's
+`../../workspace/cmem/memory-guide.md`; `bun run cmem` holds the limits.
+
+- **`cmem/` is the single home for ALL project memory.** When the owner (or anyone) says "**update
+  the project memory**," update the matching `cmem/` topic file with the latest decisions, found
+  bugs, design changes, and current state — then add/refresh its line in `INDEX.md`.
+  Convert relative dates to absolute; update existing entries rather than duplicating.
+- **`README.md` and `SPEC.md` are NOT project memory.** They are the public, user-facing docs (how to
+  use the loader; the cross-language conformance spec). Keep internal decision logs / bug
+  post-mortems out of them — those live here in `cmem/`.
+
+### The "update the project memory" trigger (binding on every agent)
+
+When the owner says **"update the project memory"** (or any clear synonym — "update memory", "record
+this", "remember this for the project"), the required action is BOTH of:
+
+1. **Revise all relevant `cmem/` files** — fold the latest decisions, found bugs, design changes, and
+   current state into the matching topic file(s); refresh its line in `INDEX.md`;
+   convert relative dates to absolute; update existing entries instead of duplicating.
+2. **Sync `README.md` / `SPEC.md` where, and only where, the change is user-relevant** — i.e. update
+   the user-facing API surface, usage, the conformance spec, and status so they *match* the new
+   reality. Do NOT copy internal decision logs / bug post-mortems into them.
+
+### The "look for code issues" trigger (binding on every agent)
+
+When the owner says **"look for code issues"** (or a clear synonym — "code audit", "audit the code",
+"hunt for bugs"), perform a **comprehensive audit** across both tested AND untested paths for:
+(1) workarounds / temporary hacks (still-needed vs. stale); (2) dead code (unused exports/helpers,
+duplicates); (3) bugs (wrong ABI marshalling, off-by-one pointer/length math, endianness, missing
+`cabi_post` calls, fall-back paths that mask errors); and (4) silent fall-throughs (returning a
+default instead of erroring). Report `file:line` + severity, fix the safe/clear ones, and keep the
+reference test suite green (`bun run gate`, plus `bun run test:node` / `test:deno`).
 
