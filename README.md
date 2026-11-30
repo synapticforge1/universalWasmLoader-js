@@ -296,9 +296,9 @@ and makes no network request.
 
 The loader collects nothing and sends nothing. The only requests it makes are for the `.wasm` you
 name and the `.wit` beside it; it reads no environment variable, keeps no cache and writes no
-file. A module you load sees an empty environment and no arguments. An error message carries the
-path or URL you passed and the value that was refused, as long as they are (only an argument
-that a typed call refuses is cut, at 80 characters), and goes only to your own code.
+file. A module you load sees an empty environment and no arguments. An error message can
+carry the path or URL you passed (always whole), a value that was refused and a piece of a `.wit`
+that did not parse (a long value or piece may be cut); it goes only to your own code.
 
 ## Development
 

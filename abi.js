@@ -40,7 +40,7 @@ function argProblem(type, v) {
 }
 
 /**
- * A rejected value, for an error message. A long string is cut: the message says what KIND of
+ * A rejected value, for an error message. A long one, of any kind, is cut: the message says what KIND of
  * value was wrong, and must not carry a whole document (or a secret) into the caller's logs.
  * @param {unknown} v
  */

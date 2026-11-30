@@ -538,6 +538,9 @@ describe("wasmPath — what is accepted", () => {
       await assertRejects(wasmImport(p), (/** @type {Error} */ e) =>
         e.name === "TypeError" && e.message.endsWith("names no module: it resolves to the loader's own file"));
     }
+    // The path is shown whole (README "Privacy": a path is never cut) and escaped.
+    const long = `#${"h".repeat(300)}\n`;
+    await assertRejects(wasmImport(long), { message: `wasmImport: wasmPath ${JSON.stringify(long)} names no module: it resolves to the loader's own file` });
   });
   it("a file: URL whose PATH names a host (an empty host, then //host/) is refused the same way", async () => {
     for (const href of ["file://///127.0.0.1/share/m.wasm", "file:///\\\\127.0.0.1\\share\\m.wasm"]) {
