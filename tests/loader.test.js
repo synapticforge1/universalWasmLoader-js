@@ -567,7 +567,56 @@ describe("SPEC 4.1.0 §11.5 — the size limit of a fetched body", () => {
     ["a length too low (100 bytes)", () => 100],
     ["a length too high (by 5000)", (n) => n + 5000],
   ];
+  /**
+   * A module of about 300 KB whose every byte matters: `data` is its data segment, and its one
+   * export `sum()` hashes that memory, byte by byte (acc = acc * 31 + byte, as an i32). A byte
+   * lost, moved or changed anywhere in the body changes the answer or fails the compile.
+   * @param {Uint8Array} data
+   */
+  const checksumModule = (data) => {
+    const u = (/** @type {number} */ n) => { const out = []; do { let b = n & 0x7f; n = Math.floor(n / 128); if (n) b |= 0x80; out.push(b); } while (n); return out; };
+    const s = (/** @type {number} */ n) => { const out = []; for (;;) { const b = n & 0x7f; n >>= 7; if ((n === 0 && !(b & 0x40)) || (n === -1 && b & 0x40)) { out.push(b); return out; } out.push(b | 0x80); } };
+    const section = (/** @type {number} */ id, /** @type {number[]} */ body) => [id, ...u(body.length), ...body];
+    const n = data.byteLength;
+    const code = [
+      0x01, 0x02, 0x7f, // locals: i, acc (i32)
+      0x03, 0x40, // loop
+      0x20, 0x01, 0x41, 0x1f, 0x6c, // acc * 31
+      0x20, 0x00, 0x2d, 0x00, 0x00, 0x6a, 0x21, 0x01, // + load8_u(i) -> acc
+      0x20, 0x00, 0x41, 0x01, 0x6a, 0x22, 0x00, // i = i + 1
+      0x41, ...s(n), 0x49, 0x0d, 0x00, // br_if (i < n)
+      0x0b, 0x20, 0x01, 0x0b, // end; acc
+    ];
+    const head = [
+      0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
+      ...section(1, [0x01, 0x60, 0x00, 0x01, 0x7f]),
+      ...section(3, [0x01, 0x00]),
+      ...section(5, [0x01, 0x00, ...u(Math.ceil(n / 65536))]),
+      ...section(7, [0x01, 0x03, 0x73, 0x75, 0x6d, 0x00, 0x00]),
+      ...section(10, [0x01, ...u(code.length), ...code]),
+    ];
+    const segment = [0x01, 0x00, 0x41, 0x00, 0x0b, ...u(n)]; // one active segment at 0
+    const dataHead = [0x0b, ...u(segment.length + n), ...segment];
+    const out = new Uint8Array(head.length + dataHead.length + n);
+    out.set(head, 0);
+    out.set(dataHead, head.length);
+    out.set(data, head.length + dataHead.length);
+    return out;
+  };
   for (const [name, lengthOf] of declared) {
+    it(`a module of about 300 KB in 1 KiB pieces arrives byte for byte: ${name}`, async () => {
+      const data = Uint8Array.from({ length: 300_000 }, (_, i) => (i * 7 + 13) & 0xff);
+      let want = 0;
+      for (const b of data) want = (Math.imul(want, 31) + b) | 0;
+      const wasm = checksumModule(data);
+      const pieces = Array.from({ length: Math.ceil(wasm.byteLength / 1024) }, (_, i) => wasm.slice(i * 1024, (i + 1) * 1024));
+      for (const type of ["application/octet-stream", "application/wasm"]) {
+        await withPieces({ "/k/sum.wasm": { type, pieces, length: lengthOf(wasm.byteLength) } }, async () => {
+          const m = /** @type {any} */ (await wasmImport("http://pieces.invalid/k/sum.wasm"));
+          assertStrictEquals(m.sum(), want);
+        });
+      }
+    });
     it(`a .wit of about 300 KiB in 1 KiB pieces arrives whole: ${name}`, async () => {
       const real = await readFile(fixture("math_50.wit"), "utf8");
       const wit = new TextEncoder().encode(`// ${"x".repeat(300_000)}\n${real}`);
@@ -896,9 +945,11 @@ describe("SPEC §4 — string types need the module's memory and allocator", () 
 
 describe("the WIT parser stays linear", () => {
   it("parse time grows with the statements, not their square; a duplicate among them is still refused", () => {
-    // Judged by how the time GROWS, not by a fixed bound, so a busy machine does not fail it:
-    // four times the statements take about four times as long when parsing is linear, sixteen
+    // Four times the statements take about four times as long when parsing is linear, sixteen
     // times as long when it is quadratic (the old duplicate check: 100,000 statements, 37 s).
+    // It fails only when BOTH hold: the time grew like a square AND the large parse took over a
+    // second. A ratio alone failed on a fully loaded machine (the small parse is ~10 ms, so one
+    // preemption skews it); a second alone is what a quadratic parse of 40,000 far exceeds.
     // Best of three runs each, so one slow moment does not decide it.
     const source = (/** @type {number} */ n) =>
       `world w {\n${Array.from({ length: n }, (_, i) => `  export f-${i}: func(a: s32) -> s32;`).join("\n")}\n}`;
@@ -915,9 +966,10 @@ describe("the WIT parser stays linear", () => {
     const large = source(40_000);
     const lines = large.split("\n").slice(1, -1);
     best(small); // warm-up: the first parse also compiles the parser
-    const ratio = best(large) / Math.max(best(small), 0.5);
+    const largeMs = best(large);
+    const ratio = largeMs / Math.max(best(small), 0.5);
     assertStrictEquals(parseWit(large).exports.length, 40_000);
-    assertStrictEquals(ratio < 10, true, `4x the statements took ${ratio.toFixed(1)}x as long`);
+    assertStrictEquals(ratio < 10 || largeMs < 1000, true, `4x the statements took ${ratio.toFixed(1)}x as long (${largeMs.toFixed(0)} ms)`);
     assertThrows(() => parseWit(`world w {\n${lines.join("\n")}\n  export f-39999: func() -> s32;\n}`), { message: "duplicate export f-39999" });
   });
 });
