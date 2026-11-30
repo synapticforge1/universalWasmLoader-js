@@ -41,8 +41,10 @@ const fixture = (name) => new URL(`./${name}`, import.meta.url);
  * Serve `routes` on 127.0.0.1 for the length of `fn`, counting the requests per path: a body +
  * Content-Type answers 200, `{ status }` answers that status, `"stall"` never answers, any other
  * path is a 404. `http:` loads take the `fetch` path that a browser takes; `file:` loads never
- * reach it.
- * @param {Record<string, { type: string, body: Uint8Array | string, chunked?: boolean, gzip?: boolean } | { status: number } | "stall">} routes
+ * reach it. A body route may ask for: `chunked` (no Content-Length), `gzip` (coded), `pieces`
+ * (Content-Length, the body written in four pieces apart in time), `cutAt` (Content-Length of
+ * the whole body, the connection destroyed after that many bytes).
+ * @param {Record<string, { type: string, body: Uint8Array | string, chunked?: boolean, gzip?: boolean, pieces?: boolean, cutAt?: number } | { status: number } | "stall">} routes
  * @param {(base: string, hits: Map<string, number>) => Promise<void>} fn
  */
 async function withServer(routes, fn) {
@@ -66,6 +68,24 @@ async function withServer(routes, fn) {
       const zipped = gzipSync(route.body, { level: 0 });
       res.writeHead(200, { "content-type": route.type, "content-encoding": "gzip", "content-length": zipped.byteLength });
       res.end(zipped);
+      return;
+    }
+    if (("pieces" in route && route.pieces) || ("cutAt" in route && route.cutAt !== undefined)) {
+      const body = typeof route.body === "string" ? new TextEncoder().encode(route.body) : route.body;
+      res.writeHead(200, { "content-type": route.type, "content-length": body.byteLength });
+      if (route.cutAt !== undefined) {
+        res.write(body.subarray(0, route.cutAt), () => setTimeout(() => res.destroy(), 20));
+        return;
+      }
+      const step = Math.max(1, Math.ceil(body.byteLength / 4));
+      let at = 0;
+      const next = () => {
+        if (at >= body.byteLength) return void res.end();
+        res.write(body.subarray(at, at + step));
+        at += step;
+        setTimeout(next, 10); // apart in time, so the client sees separate pieces
+      };
+      next();
       return;
     }
     if ("chunked" in route && route.chunked) {
@@ -468,14 +488,30 @@ describe("SPEC 4.1.0 §11.5 — the size limit of a fetched body", () => {
       });
     });
   }
-  it("maxBytes must be a positive number", async () => {
-    for (const maxBytes of [0, -1, Number.NaN, /** @type {any} */ ("100")]) {
+  it("maxBytes must be a positive integer (a count of bytes) or Infinity", async () => {
+    for (const maxBytes of [0, -0, -1, 0.5, 114.5, Number.NaN, Number.NEGATIVE_INFINITY, /** @type {any} */ ("100"), /** @type {any} */ (100n)]) {
       await assertRejects(wasmImport(fixture("math_50.wasm"), {}, { maxBytes }), {
         name: "TypeError",
-        message: `wasmImport: options.maxBytes must be a positive number or Infinity, got ${String(maxBytes)}`,
+        message: `wasmImport: options.maxBytes must be a positive integer or Infinity, got ${String(maxBytes)}`,
       });
     }
   });
+  for (const type of ["application/wasm", "application/octet-stream"]) {
+    it(`a body in pieces with a declared length loads whole (${type})`, async () => {
+      const body = await readFile(fixture("math_50.wasm"));
+      await withServer({ "/p/math_50.wasm": { type, body, pieces: true } }, async (base) => {
+        const m = /** @type {any} */ (await wasmImport(`${base}/p/math_50.wasm`, {}, { maxBytes: 115 }));
+        assertStrictEquals(m.add(3, 4), 7);
+      });
+    });
+    it(`a connection cut mid-body is an error naming the URL, on either path (${type})`, async () => {
+      const body = await readFile(fixture("math_50.wasm"));
+      await withServer({ "/c/math_50.wasm": { type, body, cutAt: 60 } }, async (base) => {
+        await assertRejects(wasmImport(`${base}/c/math_50.wasm`), (/** @type {Error} */ e) =>
+          e.message.startsWith(`wasmImport: could not read the response from ${base}/c/math_50.wasm: `));
+      });
+    });
+  }
   it("createSingleton and InstancePool apply it to each load", async () => {
     await withServer(await wasmRoute("application/wasm", false), async (base) => {
       const refused = (/** @type {Error} */ e) => e.message.endsWith("is larger than the limit of 10 bytes (options.maxBytes)");
@@ -636,7 +672,7 @@ describe("wasmPath — what is accepted", () => {
     }
   });
   it("a path that resolves to the loader's own file by any spelling (?x, #x, its name) is refused by name", async () => {
-    for (const p of ["?x", "#x", "?x@1", "universal-wasm-loader.js", "./universal-wasm-loader.js#f"]) {
+    for (const p of ["?x", "#x", "?x@1", "universal-wasm-loader.js", "./universal-wasm-loader.js#f", "%75niversal-wasm-loader.js", "./universal%2Dwasm%2Dloader.js"]) {
       await assertRejects(wasmImport(p), (/** @type {Error} */ e) =>
         e.name === "TypeError" && e.message.endsWith("names no module: it resolves to the loader's own file"));
     }
@@ -668,8 +704,21 @@ describe("host.js — the two system calls", () => {
     assertStrictEquals(await readFileUrl(fixture("no-such-file.wasm")), null);
     assertStrictEquals(await readFileUrl(new URL("https://example.invalid/m.wasm")), undefined);
   });
+  const notAFile = { message: "not a regular file (a folder, a device or a pipe): only files are read" };
   it("readFileUrl: a folder is an error, not a missing file", async () => {
-    await assertRejects(readFileUrl(new URL("./", import.meta.url)));
+    await assertRejects(readFileUrl(new URL("./", import.meta.url)), notAFile);
+  });
+  // `/dev/zero` never ends: read, it grew until the read failed (ENOMEM), and `/dev/urandom` read
+  // on. Windows has no such file: its device names (CON, NUL) are absent to every runtime there.
+  const devices = ["/dev/zero", "/dev/urandom", "/dev/null"];
+  const posix = globalThis.process?.platform !== "win32";
+  it(`readFileUrl and wasmImport: a device is refused before a byte is read (${posix ? devices.join(", ") : "not on Windows"})`, async () => {
+    if (!posix) return;
+    for (const d of devices) {
+      await assertRejects(readFileUrl(pathToFileURL(d)), notAFile);
+      await assertRejects(wasmImport(pathToFileURL(d)), (/** @type {Error} */ e) =>
+        e.message === `wasmImport: could not read ${pathToFileURL(d).href}: ${notAFile.message}`);
+    }
   });
 });
 
@@ -740,6 +789,12 @@ describe("SPEC §4 — string types need the module's memory and allocator", () 
     assertThrows(() => add({ toString() { throw new Error("no"); } }, 1), (/** @type {Error} */ e) =>
       named(e) && e.message.includes("a value that cannot be shown (object)"));
     assertThrows(() => add(Symbol("s"), 1), (/** @type {Error} */ e) => named(e) && e.message.includes("Symbol(s)"));
+  });
+  it("a rejected Date is shown in UTC, naming no time zone", async () => {
+    const { add } = /** @type {any} */ (await wasmImport(fixture("math_50.wasm")));
+    assertThrows(() => add(new Date(Date.UTC(2026, 10, 30, 12)), 1), (/** @type {Error} */ e) =>
+      e instanceof TypeError && e.message.endsWith("got 2026-11-30T12:00:00.000Z (object)"));
+    assertThrows(() => add(new Date(Number.NaN), 1), (/** @type {Error} */ e) => e.message.endsWith("got Invalid Date (object)"));
   });
 });
 

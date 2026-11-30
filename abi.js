@@ -40,8 +40,9 @@ function argProblem(type, v) {
 }
 
 /**
- * A rejected value, for an error message. A long one, of any kind, is cut: the message says what KIND of
- * value was wrong, and must not carry a whole document (or a secret) into the caller's logs.
+ * A rejected value, for an error message. A long one, of any kind, is cut: the message says what
+ * KIND of value was wrong, and must not carry a whole document (or a secret) into the caller's
+ * logs. A `Date` is shown in UTC (ISO 8601): its own text names the machine's time zone.
  * @param {unknown} v
  */
 function showValue(v) {
@@ -52,7 +53,8 @@ function showValue(v) {
   /** @type {string} */
   let text;
   try {
-    text = typeof v === "bigint" ? `${v}n` : typeof v === "symbol" ? v.toString() : String(v);
+    if (v instanceof Date) text = Number.isNaN(v.getTime()) ? "Invalid Date" : v.toISOString();
+    else text = typeof v === "bigint" ? `${v}n` : typeof v === "symbol" ? v.toString() : String(v);
   } catch {
     // An object with no way to become a string (no prototype, a throwing toString).
     return `a value that cannot be shown (${kind})`;

@@ -68,8 +68,9 @@ function resolveOptions(options) {
     throw new TypeError(`wasmImport: options.timeoutMs must be a positive number or Infinity, got ${String(timeoutMs)}`);
   }
   const maxBytes = options?.maxBytes ?? DEFAULT_MAX_BYTES;
-  if (typeof maxBytes !== "number" || Number.isNaN(maxBytes) || maxBytes <= 0) {
-    throw new TypeError(`wasmImport: options.maxBytes must be a positive number or Infinity, got ${String(maxBytes)}`);
+  // A count of bytes: a whole number (a fraction would only be shown, never reached).
+  if (typeof maxBytes !== "number" || !(Number.isInteger(maxBytes) || maxBytes === Number.POSITIVE_INFINITY) || maxBytes <= 0) {
+    throw new TypeError(`wasmImport: options.maxBytes must be a positive integer or Infinity, got ${String(maxBytes)}`);
   }
   const signal = options?.signal;
   if (signal !== undefined && (typeof signal !== "object" || signal === null || typeof signal.aborted !== "boolean")) {
@@ -79,45 +80,87 @@ function resolveOptions(options) {
 }
 
 /**
+ * Every error a size limit raised. A timeout or an abort that lands while the loader is still
+ * stopping the read does not replace one: the first failure is the one reported (SPEC §11.5).
+ * @type {WeakSet<Error>}
+ */
+const sizeErrors = new WeakSet();
+
+/**
+ * @param {URL} url
+ * @param {number} max
+ * @param {string} limitName what set the limit, for the message
+ */
+function sizeError(url, max, limitName) {
+  const e = new Error(`wasmImport: ${url.href} is larger than the limit of ${max} bytes (${limitName})`);
+  sizeErrors.add(e);
+  return e;
+}
+
+/**
+ * A body read that failed (a connection cut mid-body), as an error naming the URL.
+ * @param {URL} url
+ * @param {unknown} e
+ */
+function readError(url, e) {
+  return new Error(`wasmImport: could not read the response from ${url.href}: ${/** @type {Error} */ (e)?.message ?? e}`, { cause: e });
+}
+
+/**
+ * @typedef {{ over: Error | null, cut: Error | null, length: number | null }} BodyState
+ *   `over`: the size error, if the limit was passed; `cut`: the read error, if the body broke
+ *   off; `length`: the declared length of a body with no content coding, else `null`.
+ */
+
+/**
  * The body of `res`, as a stream that fails once more than `max` bytes have come through
  * (SPEC §11.5): the only bound on a body used to be the time limit, and a fast endless one is
  * gigabytes inside it. A `Content-Length` over the limit fails before a byte is read. `null`
  * when the response has no body stream (the caller reads it whole and checks the size after).
- * The error is also kept in `state.over`, for a consumer that reports a stream error as its own.
+ * The failure is also kept in `state`, for a consumer that reports a stream error as its own.
  * @param {URL} url
  * @param {Response} res
  * @param {number} max
  * @param {string} limitName what set the limit, for the message
- * @param {{ over: Error | null }} state
+ * @param {BodyState} state
  * @returns {ReadableStream<Uint8Array> | null}
  */
 function capped(url, res, max, limitName, state) {
   const tooBig = () => {
-    state.over = new Error(`wasmImport: ${url.href} is larger than the limit of ${max} bytes (${limitName})`);
+    state.over = sizeError(url, max, limitName);
     return state.over;
   };
   // Content-Length counts the bytes on the wire. With a content coding (gzip, br) those are not
   // the bytes the limit is on, so only an uncoded body is judged by its declared length; a
-  // coded one is judged by counting, below. A length that is not a number is ignored.
+  // coded one is judged by counting, below. A length that is not a whole number is ignored.
   const coding = (res.headers.get("content-encoding") ?? "").trim().toLowerCase();
   const declared = Number(res.headers.get("content-length") ?? "");
-  if ((coding === "" || coding === "identity") && res.headers.has("content-length") && Number.isFinite(declared) && declared > max) {
-    res.body?.cancel().catch(ignore);
-    throw tooBig();
+  if ((coding === "" || coding === "identity") && res.headers.has("content-length") && Number.isSafeInteger(declared) && declared >= 0) {
+    if (declared > max) {
+      res.body?.cancel().catch(ignore);
+      throw tooBig();
+    }
+    state.length = declared;
   }
   if (!res.body) return null;
   const reader = res.body.getReader();
   let seen = 0;
   return new ReadableStream({
     async pull(controller) {
-      const { done, value } = await reader.read();
-      if (done) return controller.close();
-      seen += value.byteLength;
+      let chunk;
+      try {
+        chunk = await reader.read();
+      } catch (e) {
+        state.cut = readError(url, e);
+        return controller.error(state.cut);
+      }
+      if (chunk.done) return controller.close();
+      seen += chunk.value.byteLength;
       if (seen > max) {
         reader.cancel().catch(ignore);
         return controller.error(tooBig());
       }
-      controller.enqueue(value);
+      controller.enqueue(chunk.value);
     },
     cancel(reason) {
       return reader.cancel(reason);
@@ -128,6 +171,11 @@ function capped(url, res, max, limitName, state) {
 /**
  * The whole body of `res`, at most `max` bytes (SPEC §11.5). A read failure (a connection cut
  * mid-body) becomes an error naming the URL; a timeout or an abort still wins, in `fetchOnce`.
+ *
+ * Read straight from the counting stream into one buffer, sized from the declared length when
+ * there is one: through `new Response(stream).arrayBuffer()`, Bun and Deno held a second whole
+ * copy of the body (measured, 96 MiB: +100 MiB). With no declared length the chunks are kept
+ * and joined once at the end.
  * @param {URL} url
  * @param {Response} res
  * @param {number} max
@@ -135,17 +183,58 @@ function capped(url, res, max, limitName, state) {
  * @returns {Promise<Uint8Array<ArrayBuffer>>}
  */
 async function bodyBytes(url, res, max, limitName) {
-  const state = { over: /** @type {Error | null} */ (null) };
+  /** @type {BodyState} */
+  const state = { over: null, cut: null, length: null };
   const stream = capped(url, res, max, limitName, state);
-  let bytes;
-  try {
-    bytes = new Uint8Array(await (stream === null ? res : new Response(stream)).arrayBuffer());
-  } catch (e) {
-    if (state.over !== null) throw state.over;
-    throw new Error(`wasmImport: could not read the response from ${url.href}: ${/** @type {Error} */ (e)?.message ?? e}`, { cause: e });
+  if (stream === null) {
+    // No body stream to count while it arrives: read whole, then judged.
+    let whole;
+    try {
+      whole = new Uint8Array(await res.arrayBuffer());
+    } catch (e) {
+      throw readError(url, e);
+    }
+    if (whole.byteLength > max) throw sizeError(url, max, limitName);
+    return whole;
   }
-  if (bytes.byteLength > max) throw new Error(`wasmImport: ${url.href} is larger than the limit of ${max} bytes (${limitName})`);
-  return bytes;
+  const reader = stream.getReader();
+  /** @type {Uint8Array<ArrayBuffer> | null} one buffer of the declared length, once needed */
+  let buf = null;
+  /** @type {Uint8Array[]} */
+  const chunks = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const fits = state.length !== null && total + value.byteLength <= state.length;
+      // A body in pieces, its length declared: copy them into one buffer of that length. A
+      // first piece that IS the whole body (Bun hands one over) is kept as it is, not copied.
+      if (buf === null && fits && !(total === 0 && value.byteLength === state.length)) {
+        buf = new Uint8Array(/** @type {number} */ (state.length));
+      }
+      if (buf !== null && fits) {
+        buf.set(value, total);
+      } else {
+        // No declared length, or more than declared (a runtime normally refuses that itself).
+        if (buf !== null) chunks.push(buf.subarray(0, total));
+        buf = null;
+        chunks.push(value);
+      }
+      total += value.byteLength;
+    }
+  } catch (e) {
+    throw state.over ?? state.cut ?? readError(url, e);
+  }
+  if (buf !== null) return total === buf.byteLength ? buf : buf.subarray(0, total);
+  if (chunks.length === 1) return /** @type {Uint8Array<ArrayBuffer>} */ (chunks[0]);
+  const all = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) {
+    all.set(c, at);
+    at += c.byteLength;
+  }
+  return all;
 }
 
 /**
@@ -185,6 +274,9 @@ async function fetchOnce(url, opts, use) {
   opts.signal?.addEventListener("abort", onAbort, { once: true });
   /** @param {unknown} e */
   const why = (e) => {
+    // The size limit was passed first: a timeout or abort while the read is being stopped
+    // does not replace that error.
+    if (e instanceof Error && sizeErrors.has(e)) return undefined;
     if (opts.signal?.aborted) return opts.signal.reason;
     if (timedOut) return new Error(`wasmImport: timed out after ${opts.timeoutMs} ms fetching ${url.href}`, { cause: e });
     return undefined;
@@ -246,16 +338,18 @@ async function instantiateWasm(url, importObject, opts) {
     // `.wasm` as e.g. application/octet-stream takes the arrayBuffer path instead.
     const mime = (response.headers.get("content-type") ?? "").replace(/;.*$/s, "").trim().toLowerCase();
     if (typeof WebAssembly.instantiateStreaming === "function" && mime === "application/wasm") {
-      const state = { over: /** @type {Error | null} */ (null) };
+      /** @type {BodyState} */
+      const state = { over: null, cut: null, length: null };
       const stream = capped(url, response, opts.maxBytes, "options.maxBytes", state);
-      // The same response, its body counted. A runtime may report the stream's failure as an
-      // error of its own: the size error is the one the caller gets.
+      // The same response, its body counted. A runtime reports the stream's failure as an error
+      // of its own: the size error, or the read error naming the URL (as on the other path), is
+      // the one the caller gets. A compile or link error reaches the caller as it is.
       const counted = stream === null ? response : new Response(stream, { status: response.status, headers: response.headers });
       try {
         const { instance } = await WebAssembly.instantiateStreaming(counted, importObject);
         return instance.exports;
       } catch (e) {
-        throw state.over ?? e;
+        throw state.over ?? state.cut ?? e;
       }
     }
     const bytes = await bodyBytes(url, response, opts.maxBytes, "options.maxBytes");
@@ -410,7 +504,17 @@ export async function wasmImport(wasmPath, hostCallbacks = {}, options = {}) {
   // So would a reference that is only a query or a fragment (`?x`, `#x`): judged on the result,
   // whatever the spelling.
   const self = new URL(import.meta.url);
-  if (wasmUrl.protocol === self.protocol && wasmUrl.host === self.host && wasmUrl.pathname === self.pathname) {
+  // Compared as decoded text, so `%75niversal-wasm-loader.js` is the same file. Not compared
+  // without case: a server's paths are case-sensitive, and folding them would refuse real modules.
+  /** @param {string} p */
+  const decoded = (p) => {
+    try {
+      return decodeURIComponent(p);
+    } catch {
+      return p; // a malformed escape: compared as written
+    }
+  };
+  if (wasmUrl.protocol === self.protocol && wasmUrl.host === self.host && decoded(wasmUrl.pathname) === decoded(self.pathname)) {
     throw new TypeError(`wasmImport: wasmPath ${JSON.stringify(cleanPath)} names no module: it resolves to the loader's own file`);
   }
 

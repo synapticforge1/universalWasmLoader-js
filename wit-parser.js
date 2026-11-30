@@ -89,7 +89,7 @@ export function parseWit(src) {
 
   const world = /^world\s+([^\s{]+)\s*\{([^{}]*)\}$/.exec(rest);
   if (!world) {
-    const what = rest === "" ? "it is empty" : `expected one "world <name> { ... }" block, found: ${rest.slice(0, 60)}`;
+    const what = rest === "" ? "it is empty" : `expected one "world <name> { ... }" block, found: ${rest.length > 60 ? `${rest.slice(0, 60)}…` : rest}`;
     throw new Error(`not a WIT world: ${what}`);
   }
   const worldName = /** @type {string} */ (world[1]);

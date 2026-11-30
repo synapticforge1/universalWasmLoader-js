@@ -27,7 +27,8 @@ export interface LoadOptions {
   timeoutMs?: number;
   /**
    * Size limit in bytes for the `.wasm` body fetched over http(s). Default: 268435456 (256 MiB).
-   * `Infinity` disables it. A body that declares or delivers more fails the load, naming the URL
+   * `Infinity` disables it; otherwise a positive integer (a fraction, zero or a negative value
+   * throws a `TypeError`). A body that declares or delivers more fails the load, naming the URL
    * and the limit. The `.wit` has a fixed limit of 1048576 bytes (1 MiB). Local files have none.
    */
   maxBytes?: number;
@@ -44,6 +45,10 @@ export interface LoadOptions {
  * a `.wit` that does not parse or names an unsupported type, a WIT export the module lacks, or a
  * WIT import with no host callback. Typed calls check their arguments and throw a `TypeError` on
  * a wrong count or kind.
+ *
+ * An empty path, or one that resolves to the loader's own file (`"?x"`, `"#x"`), throws a
+ * `TypeError`. A local path that is not a regular file (a folder, a device such as `/dev/zero`,
+ * a pipe) is refused before it is read.
  *
  * Append `@N` to the path to pin to a specific module version. The loader
  * verifies the module's exported `version` global matches `N` and throws if not,

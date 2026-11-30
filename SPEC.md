@@ -421,9 +421,9 @@ are read without a limit.
    naming the status and URL; a compile or link error reaches the caller as it is.
 4. `createSingleton` and `InstancePool` accept the same `options` and apply them to each load.
 5. **Size limit (4.1.0).** The body of a fetched `.wasm` MUST NOT exceed `options.maxBytes`
-   bytes, **default 268435456** (256 MiB). A positive number; `Infinity` (or the port's idiomatic
-   "no limit") disables it; zero, a negative value or a non-number is an error. The body of a
-   fetched `.wit` MUST NOT exceed **1048576** bytes (1 MiB); that limit is fixed and
+   bytes, **default 268435456** (256 MiB). A positive integer; `Infinity` (or the port's idiomatic
+   "no limit") disables it; zero, a negative value, a fraction or a non-number is an error. The
+   body of a fetched `.wit` MUST NOT exceed **1048576** bytes (1 MiB); that limit is fixed and
    `maxBytes` does not change it. A body exactly at its limit loads.
    - The limit is on the bytes of the body as the loader receives them (after any transfer or
      content decoding the HTTP client does), counted while they arrive: a loader MUST stop
@@ -435,6 +435,12 @@ are read without a limit.
      bytes are counted. A `Content-Length` that is not a number decides nothing either.
    - The load fails with an error naming the URL and the limit. A `.wit` over its limit is a
      `.wit` failure (§2): the `.wasm` is not fetched. Nothing is retried (item 3).
+   - The first failure is the one reported. A body that has passed the size limit fails with the
+     size error, even if the time limit (item 1) or a cancellation (item 2) arrives while the
+     loader is stopping the read; and a time limit or cancellation that came first is not
+     replaced by a size error.
+   - A body that breaks off (the connection cut) fails with an error naming the URL, whichever
+     way the loader reads the body (streaming compile or whole).
    - The zero-value allowance of item 1 applies to `maxBytes` in the same way: such a port MAY
      read zero as the default, with a negative value still an error and "no limit" under its
      own name.

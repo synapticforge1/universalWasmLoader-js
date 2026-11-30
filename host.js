@@ -60,12 +60,24 @@ export async function readFileUrl(url) {
   if (url.pathname.startsWith("//") || /^[\\/]{2}/.test(name)) {
     throw new Error("a file: URL whose path names a host is not read: only local files");
   }
-  const { readFile } = await import("node:fs/promises");
+  // Only a regular file is read. A device or a pipe is refused before a byte is read: `/dev/zero`
+  // never ends (a read of it grows until memory runs out), `/dev/stdin`, a FIFO and Windows' `CON`
+  // wait for input that may never come, and a local file has no time limit (SPEC §11). Judged on
+  // the name first (a FIFO would block the open itself), then again on the open file.
+  const { open, stat } = await import("node:fs/promises");
+  const notAFile = () => new Error("not a regular file (a folder, a device or a pipe): only files are read");
   try {
-    return new Uint8Array(await readFile(url));
+    if (!(await stat(url)).isFile()) throw notAFile();
   } catch (e) {
     if (/** @type {{ code?: string }} */ (e)?.code === "ENOENT") return null;
     throw e;
+  }
+  const file = await open(url, "r");
+  try {
+    if (!(await file.stat()).isFile()) throw notAFile();
+    return new Uint8Array(await file.readFile());
+  } finally {
+    await file.close();
   }
 }
 

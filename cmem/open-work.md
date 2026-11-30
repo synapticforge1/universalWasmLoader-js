@@ -51,8 +51,9 @@ Last verified: 2026-11-30. Open items only; details live in the linked files. Cl
   binaryang texts quoting them, are asked for in workspace letter C59 (this repo created it).
 - **OW18. A failed load is no longer cached** by `createSingleton` / `InstancePool` (R36, fixed
   2026-11-30). SPEC § 6.1 is silent, so the ports may differ: one more sentence for OW3's list.
-- **OW19. `@types/node` is a `~22.18.0` range in `package.json`** (R51; the lockfile pins it).
-  An exact pin rewrites `bun.lock`, which cannot be written on the exFAT drive: do it in a clone.
+- **OW19. Closed 2026-11-30: `@types/node` is pinned exactly, `22.18.13`** (R51). Both lines were
+  edited by hand (`package.json` and `bun.lock`'s workspace entry, the version it already held);
+  `bun install --frozen-lockfile` accepts the pair unchanged. No clone was needed.
 - **OW15. Publishing still needs Deno** (`deno publish`). By design; re-check when JSR ships a
   publisher without Deno that keeps provenance.
 - **OW16. The compatibility gate's consumer half** (H6 rule 3): no known consumer runs a suite
