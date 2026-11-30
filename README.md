@@ -122,10 +122,10 @@ console.log(scale(3.0, 4.0)); // 12.0
 
 ## How It Works
 
-1. Resolves a relative `.wasm` path against the **loader's own location** (its `import.meta.url`); a `URL` or absolute path is used as given (see [Where your modules live](#where-your-modules-live))
+1. Resolves a relative `.wasm` path against the **loader's own location** (its `import.meta.url`); a `URL` or absolute path is used as given (see [Where your modules live](#where-your-modules-live)); an empty path, or one that resolves to the loader's own file (`"?x"`, `"#x"`), throws a `TypeError`
 2. Auto-detects the companion `.wit` file by replacing `.wasm` → `.wit`, and parses it strictly (an unsupported type or a malformed statement throws)
 3. Applies the Canonical ABI (wasmtime) — bool and string types handled automatically; every WIT import must have a host callback, and typed calls check their arguments
-4. Reads a `file:` URL from disk on Node, Bun and Deno (Node's `fetch` does not accept `file:` URLs; a `file:` URL that names a host, a network share, is refused, whether the host is in its host part or at the start of its path); otherwise fetches it once, within a time limit (30 s by default): an HTTP error throws `wasmImport: HTTP <status> for <url>`; a response served as `application/wasm` compiles with `WebAssembly.instantiateStreaming`, any other `Content-Type` through `arrayBuffer`
+4. Reads a `file:` URL from disk on Node, Bun and Deno (Node's `fetch` does not accept `file:` URLs; a `file:` URL that names a host, a network share, is refused, whether the host is in its host part or at the start of its path, and so is one that names no local file, such as a `file:` URL without a drive letter on Windows); otherwise fetches it once, within a time limit (30 s by default): an HTTP error throws `wasmImport: HTTP <status> for <url>`; a response served as `application/wasm` compiles with `WebAssembly.instantiateStreaming`, any other `Content-Type` through `arrayBuffer`
 5. Returns an ABI-translated proxy keyed by camelCase WIT export names
 
 If no `.wit` file **exists** (absent on disk, or HTTP 404 / 410), raw `WebAssembly.Exports` are
@@ -297,7 +297,7 @@ and makes no network request.
 The loader collects nothing and sends nothing. The only requests it makes are for the `.wasm` you
 name and the `.wit` beside it; it reads no environment variable, keeps no cache and writes no
 file. A module you load sees an empty environment and no arguments. An error message carries the
-path or URL you passed and the value that was refused (a long string is cut), and goes only to
+path or URL you passed and the value that was refused (a long value is cut), and goes only to
 your own code.
 
 ## Development

@@ -443,6 +443,24 @@ try {
     install(built, kept, ["a.wasm", "a.wit"]);
     return listing() === "a.wasm=new a.wit=new";
   });
+  // A failure after the first file was replaced (in real use: a target held open by another
+  // program). Made here by taking the second target's `.old` name with a non-empty folder, so
+  // moving that target aside fails on every platform.
+  writeFileSync(join(built, "a.wasm"), "newer");
+  writeFileSync(join(built, "a.wit"), "newer");
+  mkdirSync(join(kept, "a.wit.old"));
+  writeFileSync(join(kept, "a.wit.old", "held"), "x");
+  test("fixtures: a failure at the SECOND rename puts the first file back and leaves no copy", () => {
+    let said = "";
+    try {
+      install(built, kept, ["a.wasm", "a.wit"]);
+    } catch (e) {
+      said = (e as Error).message;
+    }
+    const files = readdirSync(kept).sort().join(" ");
+    const same = readFileSync(join(kept, "a.wasm"), "utf8") === "new" && readFileSync(join(kept, "a.wit"), "utf8") === "new";
+    return /^the fixtures could not be replaced \(.+\); every file was put back as it was$/.test(said) && same && files === "a.wasm a.wit a.wit.old";
+  });
 } finally {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
 }

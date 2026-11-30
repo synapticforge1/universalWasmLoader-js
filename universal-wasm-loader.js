@@ -327,8 +327,14 @@ export async function wasmImport(wasmPath, hostCallbacks = {}, options = {}) {
   opts.signal?.throwIfAborted();
   const { cleanPath, requestedVersion } = parseVersionSuffix(wasmPath);
   // An empty path would resolve, as a URL reference, to the loader's own file.
-  if (cleanPath === "") throw new TypeError("wasmImport: wasmPath is empty: it names no module");
+  if (cleanPath.trim() === "") throw new TypeError("wasmImport: wasmPath is empty: it names no module");
   const wasmUrl = urlOf(cleanPath);
+  // So would a reference that is only a query or a fragment (`?x`, `#x`): judged on the result,
+  // whatever the spelling.
+  const self = new URL(import.meta.url);
+  if (wasmUrl.protocol === self.protocol && wasmUrl.host === self.host && wasmUrl.pathname === self.pathname) {
+    throw new TypeError(`wasmImport: wasmPath ${JSON.stringify(cleanPath.slice(0, 80))} names no module: it resolves to the loader's own file`);
+  }
 
   // WIT auto-detection: absent → raw exports; any other failure throws (SPEC §2).
   const witUrl = witUrlFor(wasmUrl);

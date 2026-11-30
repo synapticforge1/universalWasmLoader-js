@@ -529,8 +529,14 @@ describe("wasmPath — what is accepted", () => {
     await assertRejects(wasmImport(/** @type {any} */ (5)), { name: "TypeError", message: "wasmImport: wasmPath must be a string or a URL, got number" });
   });
   it("an empty path (alone, or before a version) is refused by name: it would name the loader's own file", async () => {
-    for (const p of ["", "@1"]) {
+    for (const p of ["", "@1", " ", "\t@2"]) {
       await assertRejects(wasmImport(p), { name: "TypeError", message: "wasmImport: wasmPath is empty: it names no module" });
+    }
+  });
+  it("a path that resolves to the loader's own file by any spelling (?x, #x, its name) is refused by name", async () => {
+    for (const p of ["?x", "#x", "?x@1", "universal-wasm-loader.js", "./universal-wasm-loader.js#f"]) {
+      await assertRejects(wasmImport(p), (/** @type {Error} */ e) =>
+        e.name === "TypeError" && e.message.endsWith("names no module: it resolves to the loader's own file"));
     }
   });
   it("a file: URL whose PATH names a host (an empty host, then //host/) is refused the same way", async () => {
