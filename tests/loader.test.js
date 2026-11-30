@@ -492,7 +492,9 @@ describe("SPEC 4.1.0 §11.5 — the size limit of a fetched body", () => {
    * Run `fn` with `fetch` answering every URL ending in a key of `bodies` with that body, handed
    * over in exactly the given pieces (a real server cannot send an empty piece), and a 404 for
    * any other URL. `host.js` looks `fetch` up when it calls it.
-   * @param {Record<string, { type: string, pieces: Uint8Array[], length?: boolean }>} bodies
+   * `length`: `true` declares the real size, a number declares that (a lying server), absent
+   * declares none.
+   * @param {Record<string, { type: string, pieces: Uint8Array[], length?: boolean | number }>} bodies
    * @param {() => Promise<void>} fn
    */
   const withPieces = async (bodies, fn) => {
@@ -500,8 +502,9 @@ describe("SPEC 4.1.0 §11.5 — the size limit of a fetched body", () => {
     globalThis.fetch = /** @type {any} */ ((/** @type {URL} */ url) => {
       const key = Object.keys(bodies).find((k) => String(url).endsWith(k));
       if (key === undefined) return Promise.resolve(new Response(null, { status: 404 }));
-      const { type, pieces, length } = /** @type {{ type: string, pieces: Uint8Array[], length?: boolean }} */ (bodies[key]);
-      const size = pieces.reduce((n, p) => n + p.byteLength, 0);
+      const { type, pieces, length } = /** @type {{ type: string, pieces: Uint8Array[], length?: boolean | number }} */ (bodies[key]);
+      const actual = pieces.reduce((n, p) => n + p.byteLength, 0);
+      const size = typeof length === "number" ? length : actual;
       let i = 0;
       const stream = new ReadableStream({
         pull(c) {
@@ -554,6 +557,32 @@ describe("SPEC 4.1.0 §11.5 — the size limit of a fetched body", () => {
         }
       });
     }
+  }
+  // The buffer DOUBLES only past 64 KiB with no declared length, and a declared length that is
+  // too low or too high takes its own path: a .wit of about 300 KiB, in 1 KiB pieces, covers each.
+  /** @type {[string, (n: number) => boolean | number | undefined][]} */
+  const declared = [
+    ["no length (the buffer doubles from 64 KiB)", () => undefined],
+    ["the real length", () => true],
+    ["a length too low (100 bytes)", () => 100],
+    ["a length too high (by 5000)", (n) => n + 5000],
+  ];
+  for (const [name, lengthOf] of declared) {
+    it(`a .wit of about 300 KiB in 1 KiB pieces arrives whole: ${name}`, async () => {
+      const real = await readFile(fixture("math_50.wit"), "utf8");
+      const wit = new TextEncoder().encode(`// ${"x".repeat(300_000)}\n${real}`);
+      const pieces = Array.from({ length: Math.ceil(wit.byteLength / 1024) }, (_, i) => wit.slice(i * 1024, (i + 1) * 1024));
+      const wasm = await readFile(fixture("math_50.wasm"));
+      const bodies = {
+        "/d/math_50.wit": { type: "text/plain", pieces, length: lengthOf(wit.byteLength) },
+        "/d/math_50.wasm": { type: "application/octet-stream", pieces: [wasm.slice(0, 50), wasm.slice(50)], length: lengthOf(wasm.byteLength) },
+      };
+      await withPieces(bodies, async () => {
+        const m = /** @type {any} */ (await wasmImport("http://pieces.invalid/d/math_50.wasm"));
+        assertStrictEquals(m.add(3, 4), 7);
+        assertThrows(() => m.add("x", 1), TypeError); // the .wit arrived whole: typed calls
+      });
+    });
   }
   it("maxBytes must be a positive integer (a count of bytes) or Infinity", async () => {
     for (const maxBytes of [0, -0, -1, 0.5, 114.5, Number.NaN, Number.NEGATIVE_INFINITY, /** @type {any} */ ("100"), /** @type {any} */ (100n)]) {
@@ -866,13 +895,29 @@ describe("SPEC §4 — string types need the module's memory and allocator", () 
 });
 
 describe("the WIT parser stays linear", () => {
-  it("40,000 statements parse in well under two seconds; a duplicate among them is still refused", () => {
-    const lines = Array.from({ length: 40_000 }, (_, i) => `  export f-${i}: func(a: s32) -> s32;`);
-    const started = Date.now();
-    const parsed = parseWit(`world w {\n${lines.join("\n")}\n}`);
-    const ms = Date.now() - started;
-    assertStrictEquals(parsed.exports.length, 40_000);
-    assertStrictEquals(ms < 2000, true, `parse took ${ms} ms`);
+  it("parse time grows with the statements, not their square; a duplicate among them is still refused", () => {
+    // Judged by how the time GROWS, not by a fixed bound, so a busy machine does not fail it:
+    // four times the statements take about four times as long when parsing is linear, sixteen
+    // times as long when it is quadratic (the old duplicate check: 100,000 statements, 37 s).
+    // Best of three runs each, so one slow moment does not decide it.
+    const source = (/** @type {number} */ n) =>
+      `world w {\n${Array.from({ length: n }, (_, i) => `  export f-${i}: func(a: s32) -> s32;`).join("\n")}\n}`;
+    const best = (/** @type {string} */ src) => {
+      let ms = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < 3; i++) {
+        const started = performance.now();
+        parseWit(src);
+        ms = Math.min(ms, performance.now() - started);
+      }
+      return ms;
+    };
+    const small = source(10_000);
+    const large = source(40_000);
+    const lines = large.split("\n").slice(1, -1);
+    best(small); // warm-up: the first parse also compiles the parser
+    const ratio = best(large) / Math.max(best(small), 0.5);
+    assertStrictEquals(parseWit(large).exports.length, 40_000);
+    assertStrictEquals(ratio < 10, true, `4x the statements took ${ratio.toFixed(1)}x as long`);
     assertThrows(() => parseWit(`world w {\n${lines.join("\n")}\n  export f-39999: func() -> s32;\n}`), { message: "duplicate export f-39999" });
   });
 });

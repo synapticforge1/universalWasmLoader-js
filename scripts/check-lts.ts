@@ -88,7 +88,10 @@ for (const m of majors) {
   const tests = field("tests");
   const pass = field("pass");
   if (r.status !== 0 || !Number.isInteger(tests) || tests === 0 || pass !== tests) {
-    problems.push(`v${m}: exit ${r.status}, ${pass} of ${tests} tests passed`);
+    // Name what failed: a count alone left a failure that did not come back undiagnosable.
+    const failed = [...out.matchAll(/^\s*not ok \d+ - (.+)$/gm)].map((f) => (f[1] ?? "").trim());
+    const named = failed.length > 0 ? `: ${failed.join(" | ")}` : "";
+    problems.push(`v${m}: exit ${r.status}, ${pass} of ${tests} tests passed${named}`);
     continue;
   }
   counts.set(m, tests);
