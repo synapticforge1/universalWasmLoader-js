@@ -429,7 +429,10 @@ are read without a limit.
      content decoding the HTTP client does), counted while they arrive: a loader MUST stop
      reading, and fail, once the count passes the limit, whether or not the response declared a
      length. It MUST NOT buffer the whole body first and measure it afterwards.
-   - A response whose `Content-Length` is over the limit SHOULD fail before its body is read.
+   - A response with no content coding (no `Content-Encoding`, or `identity`) whose
+     `Content-Length` is over the limit SHOULD fail before its body is read. With a content
+     coding, `Content-Length` is the coded size and MUST NOT decide the outcome: the decoded
+     bytes are counted. A `Content-Length` that is not a number decides nothing either.
    - The load fails with an error naming the URL and the limit. A `.wit` over its limit is a
      `.wit` failure (§2): the `.wasm` is not fetched. Nothing is retried (item 3).
    - The zero-value allowance of item 1 applies to `maxBytes` in the same way: such a port MAY

@@ -26,6 +26,7 @@ import {
 } from "node:assert/strict";
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
+import { gzipSync } from "node:zlib";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { wasmImport, createSingleton, InstancePool } from "../universal-wasm-loader.js";
@@ -41,7 +42,7 @@ const fixture = (name) => new URL(`./${name}`, import.meta.url);
  * Content-Type answers 200, `{ status }` answers that status, `"stall"` never answers, any other
  * path is a 404. `http:` loads take the `fetch` path that a browser takes; `file:` loads never
  * reach it.
- * @param {Record<string, { type: string, body: Uint8Array | string, chunked?: boolean } | { status: number } | "stall">} routes
+ * @param {Record<string, { type: string, body: Uint8Array | string, chunked?: boolean, gzip?: boolean } | { status: number } | "stall">} routes
  * @param {(base: string, hits: Map<string, number>) => Promise<void>} fn
  */
 async function withServer(routes, fn) {
@@ -58,6 +59,13 @@ async function withServer(routes, fn) {
     }
     if ("status" in route) {
       res.writeHead(route.status).end();
+      return;
+    }
+    if ("gzip" in route && route.gzip) {
+      // Content-Length is the CODED size (level 0: stored, so always larger than the body).
+      const zipped = gzipSync(route.body, { level: 0 });
+      res.writeHead(200, { "content-type": route.type, "content-encoding": "gzip", "content-length": zipped.byteLength });
+      res.end(zipped);
       return;
     }
     if ("chunked" in route && route.chunked) {
@@ -445,6 +453,21 @@ describe("SPEC 4.1.0 §11.5 — the size limit of a fetched body", () => {
     const { add } = await wasmImport(fixture("math_50.wasm"), {}, { maxBytes: 1 });
     assertStrictEquals(add(1, 1), 2);
   });
+  for (const type of ["application/wasm", "application/octet-stream"]) {
+    it(`a gzip body is judged by its DECODED size, not its Content-Length (${type})`, async () => {
+      const body = await readFile(fixture("math_50.wasm"));
+      // The coded size (gzip level 0) of this 115-byte module is larger than 115: a check of Content-Length
+      // would refuse it at a limit of 115, where its decoded size loads.
+      assertStrictEquals(gzipSync(body, { level: 0 }).byteLength > 115, true);
+      await withServer({ "/z/math_50.wasm": { type, body, gzip: true } }, async (base) => {
+        const m = /** @type {any} */ (await wasmImport(`${base}/z/math_50.wasm`, {}, { maxBytes: 115 }));
+        assertStrictEquals(m.add(3, 4), 7);
+        await assertRejects(wasmImport(`${base}/z/math_50.wasm`, {}, { maxBytes: 114 }), {
+          message: `wasmImport: ${base}/z/math_50.wasm is larger than the limit of 114 bytes (options.maxBytes)`,
+        });
+      });
+    });
+  }
   it("maxBytes must be a positive number", async () => {
     for (const maxBytes of [0, -1, Number.NaN, /** @type {any} */ ("100")]) {
       await assertRejects(wasmImport(fixture("math_50.wasm"), {}, { maxBytes }), {

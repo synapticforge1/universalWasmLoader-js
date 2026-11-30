@@ -96,8 +96,12 @@ function capped(url, res, max, limitName, state) {
     state.over = new Error(`wasmImport: ${url.href} is larger than the limit of ${max} bytes (${limitName})`);
     return state.over;
   };
+  // Content-Length counts the bytes on the wire. With a content coding (gzip, br) those are not
+  // the bytes the limit is on, so only an uncoded body is judged by its declared length; a
+  // coded one is judged by counting, below. A length that is not a number is ignored.
+  const coding = (res.headers.get("content-encoding") ?? "").trim().toLowerCase();
   const declared = Number(res.headers.get("content-length") ?? "");
-  if (res.headers.has("content-length") && Number.isFinite(declared) && declared > max) {
+  if ((coding === "" || coding === "identity") && res.headers.has("content-length") && Number.isFinite(declared) && declared > max) {
     res.body?.cancel().catch(ignore);
     throw tooBig();
   }
