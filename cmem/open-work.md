@@ -5,11 +5,10 @@ Last verified: 2026-11-30. Open items only; details live in the linked files. Cl
 
 ## Open
 
-- **OW1. The first review under the final standard.** Started 2026-11-24, stopped 2026-11-27: only
-  the basic class reported (R16–R24 in the git-ignored `review-issues.md`, not triaged). The code
-  changed on 2026-11-30 (`host.js`, the release tooling), so the review starts again from basic,
-  on the release as it would ship from HEAD. `Review complete: none` until it ends; `bump` and
-  `release` refuse until then ([review-process.md](review-process.md)).
+- **OW1. The first review under the final standard is COMPLETE** (2026-11-30, `4bb077f`: five
+  classes, then five re-reviews, the last empty in every class). Its fixes are on the LOCAL branch
+  `review-2026-11-30`, not on GitHub: they reach `main` on the owner's "merge to main". Any change
+  to a shipped file after `4bb077f` needs a review again ([review-process.md](review-process.md)).
 - **OW2. The changed `publish.yml` has not run a RELEASE on GitHub.** Its not-a-release path ran
   green on 2026-11-30 (run 46467949843 on `f677728`: the version job passed, the other four were
   skipped). The release path was only rehearsed locally ([release.md](release.md)); its first real

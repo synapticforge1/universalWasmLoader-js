@@ -40,7 +40,7 @@ this file is silent, the floor applies. Written 2026-10-12 (letter H6).
   `bun run release`: also `privacy`, `licences`, `host:selfcheck`, `gates:selftest`, `compat:selftest`, `release:selftest`,
   `compat`, `npm:prove`, `publish:dry`, `cmem`, `lts` (every Node LTS line) and `test:deno`.
   Run on the COMMITTED tree, after the last edit.
-- **Diff the output, not the exit code**: 108 tests on every runtime (2026-11-30, after the review fixes; 73 before); a lower count is
+- **Diff the output, not the exit code**: 115 tests on every runtime (2026-11-30, after the review fixes; 73 before); a lower count is
   a failure even at exit 0.
 - **Every bump goes through `bun run bump <level>`** (the level is required; gated,
   [compat-gate.md](compat-gate.md); it commits `bump to vX.Y.Z` itself). An intended

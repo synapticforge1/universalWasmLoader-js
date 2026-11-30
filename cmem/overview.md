@@ -85,8 +85,8 @@ change above (breaking vs. 2.x). The nine ports re-align to 4.0.0 (ledger row C2
 (`math_50` / `booleans_50` / `strings_50` / `imports_50` / `wasi_io_50`, plus the hand-written
 `init_check`) and the lifecycle scenarios (`createSingleton`, `InstancePool`).
 
-**Current (2026-11-30): 108 tests, 108/108 on Bun 1.4.5, Node 22, 24 and 26 (`bun run lts`:
-3 LTS lines), Deno 2.9.8; on Ubuntu 26.04.1 under WSL, Bun 1.4.4, 108/108
+**Current (2026-11-30): 115 tests, 115/115 on Bun 1.4.5, Node 22, 24 and 26 (`bun run lts`:
+3 LTS lines), Deno 2.9.8; on Ubuntu 26.04.1 under WSL, Bun 1.4.4, 115/115
 ([platforms.md](platforms.md)).** Beside the reference calls they cover the SPEC 4.0.0 refusals (§2
 absent-vs-failed `.wit` and strict parsing, §4 host callbacks and their return values and
 typed-call arguments, §11 time limit and abort — [spec-4.0.0.md](spec-4.0.0.md)) and the http
