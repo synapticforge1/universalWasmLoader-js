@@ -43,6 +43,14 @@ export function buildWasiShim(memRef) {
   };
   const dv = () => new DataView(memory().buffer);
   const u8 = () => new Uint8Array(memory().buffer);
+  /**
+   * Whether the `n` bytes at the module's pointer `ptr` lie inside its memory. A pointer is the
+   * module's own i32: read as unsigned, and never trusted (outside the memory the call answers
+   * EFAULT; a raw `DataView` write would throw a RangeError that names nothing).
+   * @param {number} ptr
+   * @param {number} n
+   */
+  const inside = (ptr, n) => (ptr >>> 0) + n <= memory().buffer.byteLength;
 
   return {
     /**
@@ -59,8 +67,11 @@ export function buildWasiShim(memRef) {
       const mem = u8();
       const size = mem.byteLength;
       // Every pointer and length is the module's: outside its memory they are EFAULT, never a
-      // clamped or wrapped view. The total is bounded by the memory, so a huge `iovsLen` naming
-      // one region again and again cannot make the host build an unbounded string.
+      // clamped or wrapped view. The total is bounded too, so a huge `iovsLen` naming one region
+      // again and again cannot make the host build an unbounded string; the bound is the memory
+      // size or 16 MiB, whichever is larger, so a small module that names one buffer several
+      // times in one call (legal) is not refused.
+      const most = Math.max(size, 1 << 24);
       /** @type {Uint8Array[]} */
       const chunks = [];
       let written = 0;
@@ -72,10 +83,15 @@ export function buildWasiShim(memRef) {
         const len = view.getUint32(base + 4, true);
         if (ptr + len > size) return ERRNO_FAULT;
         written += len;
-        if (written > size) return ERRNO_FAULT;
+        if (written > most) return ERRNO_FAULT;
         chunks.push(mem.subarray(ptr, ptr + len));
       }
       if ((nwrittenPtr >>> 0) + 4 > size) return ERRNO_FAULT;
+      // A write of no bytes writes nothing: it must not print the newline console.log adds.
+      if (written === 0) {
+        view.setUint32(nwrittenPtr >>> 0, 0, true);
+        return ERRNO_SUCCESS;
+      }
       // Decoded as ONE byte sequence: a UTF-8 character may be split across two iovecs.
       const all = new Uint8Array(written);
       let at = 0;
@@ -132,7 +148,8 @@ export function buildWasiShim(memRef) {
      * @param {number} timePtr
      */
     clock_time_get(_id, _precision, timePtr) {
-      dv().setBigInt64(timePtr, BigInt(Date.now()) * 1000000n, true);
+      if (!inside(timePtr, 8)) return ERRNO_FAULT;
+      dv().setBigInt64(timePtr >>> 0, BigInt(Date.now()) * 1000000n, true);
       return ERRNO_SUCCESS;
     },
 
@@ -141,9 +158,10 @@ export function buildWasiShim(memRef) {
      * @param {number} sizePtr
      */
     environ_sizes_get(countPtr, sizePtr) {
+      if (!inside(countPtr, 4) || !inside(sizePtr, 4)) return ERRNO_FAULT;
       const view = dv();
-      view.setInt32(countPtr, 0, true);
-      view.setInt32(sizePtr, 0, true);
+      view.setInt32(countPtr >>> 0, 0, true);
+      view.setInt32(sizePtr >>> 0, 0, true);
       return ERRNO_SUCCESS;
     },
     environ_get() {
@@ -154,9 +172,10 @@ export function buildWasiShim(memRef) {
      * @param {number} sizePtr
      */
     args_sizes_get(countPtr, sizePtr) {
+      if (!inside(countPtr, 4) || !inside(sizePtr, 4)) return ERRNO_FAULT;
       const view = dv();
-      view.setInt32(countPtr, 0, true);
-      view.setInt32(sizePtr, 0, true);
+      view.setInt32(countPtr >>> 0, 0, true);
+      view.setInt32(sizePtr >>> 0, 0, true);
       return ERRNO_SUCCESS;
     },
     args_get() {
@@ -176,7 +195,8 @@ export function buildWasiShim(memRef) {
      * @param {number} newOffsetPtr
      */
     fd_seek(_fd, _offset, _whence, newOffsetPtr) {
-      dv().setBigInt64(newOffsetPtr, 0n, true);
+      if (!inside(newOffsetPtr, 8)) return ERRNO_FAULT;
+      dv().setBigInt64(newOffsetPtr >>> 0, 0n, true);
       return ERRNO_SUCCESS;
     },
   };

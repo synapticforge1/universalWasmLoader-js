@@ -17,7 +17,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import process from "node:process";
@@ -37,6 +37,27 @@ function run(cmd: string, args: string[], cwd: string): string {
     throw new Error(`${cmd} ${args.join(" ")} (exit ${r.status}): ${(r.stderr || r.stdout || r.error?.message || "").trim()}`);
   }
   return r.stdout.trim();
+}
+
+/**
+ * Put the built files `names` from `from` into `to`, all or none as far as a script can: a tool
+ * that exits 0 without writing one of its outputs must not leave `to` holding some new files and
+ * some old. Every file is checked first (present, not empty); then all are copied beside their
+ * targets under a temporary name; only then is each renamed over its target (a rename within one
+ * folder replaces the file in one step). A failure before the renames removes the copies and
+ * leaves `to` as it was.
+ */
+export function install(from: string, to: string, names: string[]): void {
+  const missing = names.filter((n) => !existsSync(join(from, n)) || statSync(join(from, n)).size === 0);
+  if (missing.length > 0) throw new Error(`the build left no ${missing.join(", ")}: nothing was copied`);
+  const staged = (n: string) => join(to, `${n}.new`);
+  try {
+    for (const n of names) copyFileSync(join(from, n), staged(n));
+  } catch (e) {
+    for (const n of names) rmSync(staged(n), { force: true });
+    throw e;
+  }
+  for (const n of names) renameSync(staged(n), join(to, n));
 }
 
 const isMain = isEntry(import.meta.url);
@@ -72,7 +93,7 @@ if (isMain) {
       // modc also writes the intermediate <name>.wat; it is not part of the reference set.
       console.log(`built ${name}.wasm + ${name}.wit`);
     }
-    for (const name of GENERATED) for (const ext of ["wasm", "wit"]) copyFileSync(join(out, `${name}.${ext}`), join(tests, `${name}.${ext}`));
+    install(out, tests, GENERATED.flatMap((name) => [`${name}.wasm`, `${name}.wit`]));
   } finally {
     rmSync(out, { recursive: true, force: true });
   }

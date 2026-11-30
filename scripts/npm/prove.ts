@@ -126,9 +126,11 @@ try {
   console.log(`FAIL another npm:prove is running, or one died and left ${".npm-prove.lock"}: remove that folder and run again`);
   process.exit(1);
 }
-const work = mkdtempSync(join(tmpdir(), "uwl-npm-"));
 const tagRoot = join(repo, ".npm-src");
+// Made inside the `try`: a failure to make it must still release the lock (the `finally` below).
+let work = "";
 try {
+  work = mkdtempSync(join(tmpdir(), "uwl-npm-"));
   // 1. Build (from the tree, or from a tag's own files) and pack.
   let root = repo;
   if (tag !== undefined) {
@@ -258,7 +260,7 @@ try {
 } catch (e) {
   fail(e instanceof Error ? e.message : String(e));
 } finally {
-  rmSync(work, { recursive: true, force: true });
+  if (work !== "") rmSync(work, { recursive: true, force: true });
   rmSync(tagRoot, { recursive: true, force: true });
   rmSync(lock, { recursive: true, force: true });
 }

@@ -44,6 +44,22 @@ export async function readFileUrl(url) {
   if (url.hostname !== "" && url.hostname !== "localhost") {
     throw new Error(`a file: URL naming a host is not read (${url.hostname}): only local files`);
   }
+  // The same network path can be spelled with an EMPTY host: `file://///host/share/m.wasm` and
+  // `file:///\\host\share\m.wasm` both parse to a path that begins `//host/`, which a runtime may
+  // hand to the system as `\\host\share`. So the path is judged as well as the host, twice: as
+  // the URL spells it, and as the runtime turns it into a file name.
+  const { fileURLToPath } = await import("node:url");
+  // A URL the runtime cannot turn into a file name at all (Deno drops the extra slashes and then
+  // finds no drive) is refused here too, by name, before anything is opened.
+  let name = "";
+  try {
+    name = fileURLToPath(url);
+  } catch (e) {
+    throw new Error(`a file: URL that names no local file is not read (${e instanceof Error ? e.message : String(e)})`);
+  }
+  if (url.pathname.startsWith("//") || /^[\\/]{2}/.test(name)) {
+    throw new Error("a file: URL whose path names a host is not read: only local files");
+  }
   const { readFile } = await import("node:fs/promises");
   try {
     return new Uint8Array(await readFile(url));

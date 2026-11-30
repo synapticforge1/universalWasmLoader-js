@@ -125,7 +125,7 @@ console.log(scale(3.0, 4.0)); // 12.0
 1. Resolves a relative `.wasm` path against the **loader's own location** (its `import.meta.url`); a `URL` or absolute path is used as given (see [Where your modules live](#where-your-modules-live))
 2. Auto-detects the companion `.wit` file by replacing `.wasm` → `.wit`, and parses it strictly (an unsupported type or a malformed statement throws)
 3. Applies the Canonical ABI (wasmtime) — bool and string types handled automatically; every WIT import must have a host callback, and typed calls check their arguments
-4. Reads a `file:` URL from disk on Node, Bun and Deno (Node's `fetch` does not accept `file:` URLs; a `file:` URL that names a host, a network share, is refused); otherwise fetches it once, within a time limit (30 s by default): an HTTP error throws `wasmImport: HTTP <status> for <url>`; a response served as `application/wasm` compiles with `WebAssembly.instantiateStreaming`, any other `Content-Type` through `arrayBuffer`
+4. Reads a `file:` URL from disk on Node, Bun and Deno (Node's `fetch` does not accept `file:` URLs; a `file:` URL that names a host, a network share, is refused, whether the host is in its host part or at the start of its path); otherwise fetches it once, within a time limit (30 s by default): an HTTP error throws `wasmImport: HTTP <status> for <url>`; a response served as `application/wasm` compiles with `WebAssembly.instantiateStreaming`, any other `Content-Type` through `arrayBuffer`
 5. Returns an ABI-translated proxy keyed by camelCase WIT export names
 
 If no `.wit` file **exists** (absent on disk, or HTTP 404 / 410), raw `WebAssembly.Exports` are
@@ -195,7 +195,9 @@ The loader consumes **reactor/library** modules (e.g. `wasmtk modc` output). It 
 `_initialize` export once after instantiation if present, and always supplies a minimal built-in
 **WASI Preview 1 shim**, so a library that does I/O (e.g. `console.log` → `fd_write`) instantiates even
 in the browser. `fd_write` routes stdout→`console.log` and stderr→`console.error`; a pure-compute
-library imports nothing and is unaffected.
+library imports nothing and is unaffected. Only those two descriptors exist: a write to any other
+answers `EBADF` and prints nothing, and a pointer or length outside the module's memory answers
+`EFAULT`.
 
 ### `createSingleton(wasmPath, hostCallbacks?, options?)`
 

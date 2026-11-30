@@ -13,7 +13,7 @@
  * turn it red or point it at the real repository (review of 2026-11-13, retest 5).
  */
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
@@ -23,6 +23,7 @@ import { type Inventory, installedLicence, check as licenceCheck, lockedPackages
 import { findLeaks, mask, parseArgs, privateFilesTracked, textOf } from "./check-privacy.ts";
 import { sameProgram } from "./is-entry.ts";
 import { distDigest, driftFromGit, mismatch, recordedDigest, writeDigest } from "./npm/digest.ts";
+import { install } from "./regen-fixtures.ts";
 import { check, foreignGitVars, gitEnv, ISSUES_FILE, reviewedCommit, unreviewedFiles } from "./review-gate.ts";
 
 // Before any git call: with GIT_DIR or its like set (a git hook sets them) this self-test's own
@@ -410,6 +411,38 @@ try {
   writeFileSync(issues, `Review complete: ${licensed}\n`);
   const ok = runtime(join(work, "scripts", "review-gate.ts"), []);
   test("review-gate as a process: exit 0 and the ✓ line", () => ok.status === 0 && ok.stdout.includes("✓ review gate: HEAD is covered"));
+
+  // ── regen-fixtures.ts: the copy into tests/ ────────────────────────────────────────────────
+  const built = scratch();
+  const kept = scratch();
+  const listing = () => readdirSync(kept).sort().map((f) => `${f}=${readFileSync(join(kept, f), "utf8")}`).join(" ");
+  writeFileSync(join(kept, "a.wasm"), "old");
+  writeFileSync(join(kept, "a.wit"), "old");
+  writeFileSync(join(built, "a.wasm"), "new");
+  test("fixtures: a build that left one output out copies nothing, and names it", () => {
+    let said = "";
+    try {
+      install(built, kept, ["a.wasm", "a.wit"]);
+    } catch (e) {
+      said = (e as Error).message;
+    }
+    return said === "the build left no a.wit: nothing was copied" && listing() === "a.wasm=old a.wit=old";
+  });
+  writeFileSync(join(built, "a.wit"), "");
+  test("fixtures: an EMPTY output is a missing one", () => {
+    let threw = false;
+    try {
+      install(built, kept, ["a.wasm", "a.wit"]);
+    } catch {
+      threw = true;
+    }
+    return threw && listing() === "a.wasm=old a.wit=old";
+  });
+  writeFileSync(join(built, "a.wit"), "new");
+  test("fixtures: a whole build replaces every file and leaves no temporary name behind", () => {
+    install(built, kept, ["a.wasm", "a.wit"]);
+    return listing() === "a.wasm=new a.wit=new";
+  });
 } finally {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
 }

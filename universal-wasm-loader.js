@@ -326,6 +326,8 @@ export async function wasmImport(wasmPath, hostCallbacks = {}, options = {}) {
   const opts = resolveOptions(options);
   opts.signal?.throwIfAborted();
   const { cleanPath, requestedVersion } = parseVersionSuffix(wasmPath);
+  // An empty path would resolve, as a URL reference, to the loader's own file.
+  if (cleanPath === "") throw new TypeError("wasmImport: wasmPath is empty: it names no module");
   const wasmUrl = urlOf(cleanPath);
 
   // WIT auto-detection: absent → raw exports; any other failure throws (SPEC §2).

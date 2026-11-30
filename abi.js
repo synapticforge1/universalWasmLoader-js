@@ -48,9 +48,18 @@ function showValue(v) {
   if (typeof v === "string") {
     return v.length > 80 ? `${JSON.stringify(v.slice(0, 80))}… (a string of ${v.length} characters)` : JSON.stringify(v);
   }
-  if (typeof v === "bigint") return `${v}n`;
-  if (typeof v === "symbol") return v.toString();
-  return `${String(v)} (${v === null ? "null" : typeof v})`;
+  const kind = v === null ? "null" : typeof v;
+  /** @type {string} */
+  let text;
+  try {
+    text = typeof v === "bigint" ? `${v}n` : typeof v === "symbol" ? v.toString() : String(v);
+  } catch {
+    // An object with no way to become a string (no prototype, a throwing toString).
+    return `a value that cannot be shown (${kind})`;
+  }
+  // Every kind is cut, not only strings: an array of five thousand strings made a 54,000-character message.
+  if (text.length > 80) text = `${text.slice(0, 80)}… (${text.length} characters)`;
+  return typeof v === "bigint" || typeof v === "symbol" ? text : `${text} (${kind})`;
 }
 
 /**

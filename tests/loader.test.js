@@ -528,6 +528,22 @@ describe("wasmPath — what is accepted", () => {
     await assertRejects(wasmImport(/** @type {any} */ (null)), { name: "TypeError", message: "wasmImport: wasmPath must be a string or a URL, got null" });
     await assertRejects(wasmImport(/** @type {any} */ (5)), { name: "TypeError", message: "wasmImport: wasmPath must be a string or a URL, got number" });
   });
+  it("an empty path (alone, or before a version) is refused by name: it would name the loader's own file", async () => {
+    for (const p of ["", "@1"]) {
+      await assertRejects(wasmImport(p), { name: "TypeError", message: "wasmImport: wasmPath is empty: it names no module" });
+    }
+  });
+  it("a file: URL whose PATH names a host (an empty host, then //host/) is refused the same way", async () => {
+    for (const href of ["file://///127.0.0.1/share/m.wasm", "file:///\\\\127.0.0.1\\share\\m.wasm"]) {
+      const url = new URL(href);
+      assertStrictEquals(url.hostname, "");
+      // Refused before anything is opened; the wording differs where the runtime's URL parser
+      // has already dropped the extra slashes (Deno) and so finds no local file name at all.
+      const refused = (/** @type {Error} */ e) => / is not read[: (]/.test(e.message) && /^a file: URL (whose path names a host|that names no local file)/.test(e.message.replace(/^.*?: could not read \S+: /, ""));
+      await assertRejects(readFileUrl(url), refused);
+      await assertRejects(wasmImport(url), refused);
+    }
+  });
   it("a file: URL naming a host is refused, naming the URL: no network path is opened", async () => {
     await assertRejects(wasmImport(new URL("file://server.invalid/share/m.wasm")), (/** @type {Error} */ e) =>
       e.message.includes("could not read file://server.invalid/share/m.") && e.message.includes("naming a host is not read"));
@@ -601,6 +617,18 @@ describe("SPEC §4 — string types need the module's memory and allocator", () 
     const { add } = /** @type {any} */ (await wasmImport(fixture("math_50.wasm")));
     assertThrows(() => add("s".repeat(5000), 1), (/** @type {Error} */ e) =>
       e.message.length < 400 && e.message.includes("(a string of 5000 characters)"));
+  });
+  it("any long rejected value is cut, and one that cannot be shown is still a named TypeError", async () => {
+    const { add } = /** @type {any} */ (await wasmImport(fixture("math_50.wasm")));
+    const named = (/** @type {Error} */ e) => e instanceof TypeError && e.message.startsWith("wasmImport: add(a: s32, b: s32): parameter a (s32)");
+    assertThrows(() => add(Array.from({ length: 5000 }, () => "secret"), 1), (/** @type {Error} */ e) =>
+      named(e) && e.message.length < 400 && e.message.includes("characters) (object)"));
+    assertThrows(() => add(10n ** 200n, 1), (/** @type {Error} */ e) => named(e) && e.message.length < 400);
+    assertThrows(() => add(Object.create(null), 1), (/** @type {Error} */ e) =>
+      named(e) && e.message.includes("a value that cannot be shown (object)"));
+    assertThrows(() => add({ toString() { throw new Error("no"); } }, 1), (/** @type {Error} */ e) =>
+      named(e) && e.message.includes("a value that cannot be shown (object)"));
+    assertThrows(() => add(Symbol("s"), 1), (/** @type {Error} */ e) => named(e) && e.message.includes("Symbol(s)"));
   });
 });
 
@@ -763,6 +791,40 @@ describe("the WASI shim checks what the module hands it", () => {
     assertDeepEquals(codes, [21, 21, 21, 21, 21]);
     assertDeepEquals(got, { out: [], err: [] });
   });
+  it("fd_write: a write of no bytes succeeds, reports 0 and prints nothing (no blank line)", () => {
+    const { memory, wasi } = shim();
+    const view = new DataView(memory.buffer);
+    view.setUint32(0, 100, true);
+    view.setUint32(4, 0, true);
+    view.setUint32(64, 99, true);
+    /** @type {number[]} */
+    const codes = [];
+    const got = captured(() => {
+      codes.push(wasi.fd_write(1, 0, 1, 64), wasi.fd_write(2, 0, 0, 64));
+    });
+    assertDeepEquals(codes, [0, 0]);
+    assertDeepEquals(got, { out: [], err: [] });
+    assertStrictEquals(view.getUint32(64, true), 0);
+  });
+  it("fd_write: one buffer named twice may total more than the memory; past 16 MiB it is EFAULT", () => {
+    const { memory, wasi } = shim();
+    const view = new DataView(memory.buffer);
+    new Uint8Array(memory.buffer).fill(0x61, 4096); // "a" to the end of the page
+    for (let i = 0; i < 274; i++) {
+      view.setUint32(i * 8, 4096, true);
+      view.setUint32(i * 8 + 4, 61_440, true);
+    }
+    /** @type {number[]} */
+    const codes = [];
+    const got = captured(() => {
+      codes.push(wasi.fd_write(1, 0, 2, 4000)); // 122,880 bytes from a 65,536-byte memory
+      codes.push(wasi.fd_write(1, 0, 274, 4000)); // 16,834,560 bytes: over the bound
+    });
+    assertDeepEquals(codes, [0, 21]);
+    assertStrictEquals(got.out.length, 1);
+    assertStrictEquals(got.out[0].length, 122_880);
+    assertStrictEquals(view.getUint32(4000, true), 122_880);
+  });
   it("random_get: inside the memory it fills and succeeds; outside it is EFAULT", () => {
     const { memory, wasi } = shim();
     assertStrictEquals(wasi.random_get(1000, 64), 0);
@@ -770,5 +832,21 @@ describe("the WASI shim checks what the module hands it", () => {
     assertStrictEquals(wasi.random_get(70_000, 16), 21);
     assertStrictEquals(wasi.random_get(65_530, 16), 21);
     assertStrictEquals(wasi.random_get(-16, 16), 21);
+  });
+  it("the clock, the sizes and seek: a result pointer outside the memory is EFAULT, not a thrown RangeError", () => {
+    const { memory, wasi } = shim();
+    const view = new DataView(memory.buffer);
+    assertStrictEquals(wasi.clock_time_get(0, 0n, 64), 0);
+    assertStrictEquals(view.getBigInt64(64, true) > 0n, true);
+    assertStrictEquals(wasi.clock_time_get(0, 0n, 65_536 - 8), 0); // the last eight bytes are inside
+    assertDeepEquals(
+      [wasi.clock_time_get(0, 0n, 65_536 - 7), wasi.clock_time_get(0, 0n, -8), wasi.fd_seek(1, 0n, 0, 70_000), wasi.fd_seek(1, 0n, 0, -1)],
+      [21, 21, 21, 21],
+    );
+    assertDeepEquals([wasi.environ_sizes_get(0, 4), wasi.args_sizes_get(8, 12), wasi.fd_seek(1, 0n, 0, 16)], [0, 0, 0]);
+    assertDeepEquals(
+      [wasi.environ_sizes_get(65_534, 0), wasi.environ_sizes_get(0, -4), wasi.args_sizes_get(-1, 0), wasi.args_sizes_get(0, 65_533)],
+      [21, 21, 21, 21],
+    );
   });
 });
