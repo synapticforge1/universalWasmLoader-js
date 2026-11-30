@@ -111,24 +111,28 @@ this file is silent, the floor applies. Written 2026-10-12 (letter H6).
   and every commit message — 0 hits (a control pattern hits). Still no purge needed.
 - `.claude/settings.local.json` is per-machine and gitignored (2026-10-26, H25 (b)'s lesson).
 
-## Owner commands: "commit", "push", "release" (owner, 2026-11-10)
+## Owner commands: "commit", "push", "merge to main", "release"
 
-🔒 Written into every project by the workspace session on the owner's direction (2026-11-10:
-"please write that into each project"; workspace `cmem/working-rules.md` Tooling rule 12, letter
-H34). When the owner says:
+🔒 Owner, 2026-11-10 (letter H34), amended 2026-11-27 (letter H44, workspace Tooling rule 12):
+"pushing should mean push to the branch on github. 'merge to main' should merge the branch to main
+and prune the branch afterwards." When the owner says:
 
-- **"commit"** — first run "update the project memory files" (re-derive this repo's `cmem/` from
-  its current state), then commit to the branch being worked on. Nothing is pushed.
-- **"push"** — perform "commit", then merge the branch into `main`, then push `main` (and the
-  working branch) to GitHub (`origin`) and read it back with `git ls-remote`.
-- **"release"** — perform "push", then the release process: the workspace's
-  `cmem/release-process.md` §§ 5–8 — CI checks first, then CI pushes the tag, then the GitHub
-  Release page from the tag, then the publish to the registry — recorded in `cmem/release.md`
-  § "Release History" (newest first, a summary of what changed). The level (patch / minor /
-  major) is the owner's: ask if it was not given.
+- **"commit"**: first "update the project memory files" (re-derive this repo's `cmem/` from its
+  current state), then commit to the working branch. Nothing reaches GitHub.
+- **"push"**: "commit", then push the working branch to ITS OWN branch on GitHub and read it back
+  with `git ls-remote`. Nothing is merged; `main` does not change.
+- **"merge to main"**: "push", then in this order: merge the work branch into `main`; push `main`
+  and read it back; delete the work branch on GitHub, then locally with `git branch -d` (it
+  refuses an unmerged branch; never `-D`).
+- **"release"**: "merge to main" when the work is on a work branch, then the release process
+  ([release.md](release.md)). The release runs from `main`. The level (patch / minor / major) is
+  the owner's: ask if it was not given.
 
-Each command includes the one before it, and none goes further than its own word (a "commit"
-never pushes, a "push" never releases). This repo's own gate and merge rules apply at each step.
+Each command includes the one before it, and none goes further than its own word. Only the work
+branch that "merge to main" has just merged is deleted: release branches and review branches kept
+on GitHub as a record stay, and old branches are cleared only on the owner's word. On `main`
+already: "push" pushes `main`, and "merge to main" has nothing to merge or delete. This repo's own
+gate and merge rules apply at each step. A push of `main` is what starts `publish.yml`.
 
 ## Owner commands: the seven review words (owner, 2026-11-17, letter H37)
 

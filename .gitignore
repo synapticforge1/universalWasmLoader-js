@@ -7,4 +7,6 @@ cmem/local/
 # never on GitHub.
 cmem/review-issues.md
 .test-tmp/
-.claude/settings.local.json
+# The root pointer file is per machine and untracked (memory guide, letter H38 step 3).
+CLAUDE.md
+.claude/

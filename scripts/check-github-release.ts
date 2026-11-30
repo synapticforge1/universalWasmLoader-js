@@ -11,7 +11,7 @@
 import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import process from "node:process";
-import { type Command, type ReleaseConfig, run } from "./github-release.ts";
+import { type Command, type ReleaseConfig, run, testedOnLines } from "./github-release.ts";
 
 const SHA = "1".repeat(40);
 const OTHER = "2".repeat(40);
@@ -146,6 +146,14 @@ const relBody = page.writes[0]?.body as { tag_name?: string; generate_release_no
 verdict(page.writes[0]?.auth === "Bearer tok" && relBody?.tag_name === "v2.0.3" && relBody.generate_release_notes === true &&
   !!relBody.body?.includes("https://jsr.io/@s/p@2.0.3") && !!relBody.body?.includes("https://www.npmjs.com/package/@n/p/v/2.0.3") &&
   page.lines.some((l) => /after the release/.test(l)), "page: body — token, tag_name, generated notes, JSR + npm links; the tag peeled again", JSON.stringify(page.writes));
+verdict(!!relBody?.body?.includes("- Tested on: not recorded for this release"), "page: no TESTED_ON → the body says none is recorded, and claims no platform", String(relBody?.body));
+const tested = await check("page", "TESTED_ON passed → its lines on the page", { tag: "annotated" }, { code: 0, writes: ["/releases"] },
+  { testedOn: "Tested on: Windows 11 (win-x64)|Tested on: Ubuntu 26.04 (linux-x64)| not a line |" });
+const testedBody = (tested.writes[0]?.body as { body?: string } | undefined)?.body ?? "";
+verdict(testedBody.includes("- Tested on: Windows 11 (win-x64)\n- Tested on: Ubuntu 26.04 (linux-x64)\n- Other platforms: not yet tested.") &&
+  !testedBody.includes("not a line") && !testedBody.includes("not recorded"), "page: the Tested on lines, in order, then 'Other platforms: not yet tested'", testedBody);
+verdict(testedOnLines("||").length === 1 && testedOnLines(undefined).length === 1 && testedOnLines("Tested on:").join().includes("not recorded"),
+  "testedOnLines: empty input, or a line with nothing after the colon, claims nothing", testedOnLines("Tested on:").join());
 await check("page", "lightweight tag at this commit also works", { tag: "light" }, { code: 0, writes: ["/releases"] });
 await check("page", "re-run: page exists → no write", { tag: "annotated", release: "exists" }, { code: 0, writes: [], line: /nothing written/ });
 await check("page", "tag absent → refused, no write", { tag: "absent" }, { code: 1, writes: [], line: /does not exist on GitHub/ });

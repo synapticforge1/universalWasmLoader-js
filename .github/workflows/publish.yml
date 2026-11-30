@@ -1,16 +1,18 @@
 name: Publish
 
-# 🔒 The owner's order (2026-11-10, workspace release-process.md § 5, letter H33): "the CI to check
-# first, then push the tag, and then create the release page from the tag, then publish the
-# package to the registry". `bun run bump <level>` commits `bump to vX.Y.Z`; `bun run release`
-# pushes `main` ONLY (no tag, ever, from a machine). This workflow runs on every push to `main`:
+# 🔒 CI ONLY PUBLISHES (owner, 2026-11-17, workspace letter H37 (e)): "We want the CI to verify the
+# version, then tag, create the release page and publish, and skip any version already published."
+# Every gate and every test suite runs LOCALLY, in `bun run release`, before the push; nothing here
+# repeats them, and there is no other workflow. The order is the owner's of 2026-11-10 (letter H33):
+# the tag, then the release page from the tag, then the registries. `bun run bump <level>` commits
+# `bump to vX.Y.Z` (jsr.json and npm-dist.sha256); `bun run release` pushes `main` ONLY (no tag,
+# ever, from a machine). This workflow runs on every push to `main`:
 #
 #   checks   {contents: read} U5. Is this a release — does jsr.json's version have no tag yet (or
-#            one on THIS commit: a re-run)? If not, it stops there (ci.yml checks every push). If
-#            so: the full gate, the compatibility gate in release mode, the release-script
-#            self-test, the npm tarball proved, the JSR dry run on the exact tree the jsr job
-#            publishes, both registries free. Every third-party tool runs here, never beside a
-#            write or publishing credential. Outputs the proved dist/ digest and the names.
+#            one on THIS commit: a re-run)? If not, it stops there. If so: the version is X.Y.Z,
+#            both registries are free, the release's record is read from the commit (the npm
+#            package digest, the names, the README's "Tested on:" lines), and the registry's own
+#            dry run accepts the exact tree the jsr job uploads. No code is built or tested.
 #   tag      {contents: write} U6. scripts/github-release.ts `tag`, fetched alone: the annotated
 #            tag vX.Y.Z on this commit through the REST API, read back. A tag made with
 #            GITHUB_TOKEN starts no run, so everything after it is in THIS run (`needs:`).
@@ -21,8 +23,8 @@ name: Publish
 #            commit), pinned Deno, NOTHING installed; skips when JSR has the version; deno
 #            publish; the Rekor read-back, fatal.
 #   npm      {id-token: write} U8. Pinned Node (npm 11.19.0 bundled) and Bun; rebuilds dist/ with
-#            the dependency-free build.ts and requires checks' digest (the byte-for-byte stand-in
-#            for an artifact: this repo's workflows use no `uses:`); skips when npm has the
+#            the dependency-free build.ts and requires the recorded digest (npm-dist.sha256: the
+#            package proved locally, byte for byte; scripts/npm/digest.ts); skips when npm has the
 #            version; npm publish (trusted publishing); the provenance read-back, fatal.
 #
 # Failure (U12): "Re-run failed jobs" — every job skips what is done (an existing tag at this
@@ -44,8 +46,8 @@ concurrency:
 permissions: {}
 
 env:
-  BUN_VERSION: "1.4.4"
-  BUN_SHA256: "bf8ccbfb2b0b80159e0f9a6d15c55317add8077534dbc6130a3edb52fccb395c"
+  BUN_VERSION: "1.4.5"
+  BUN_SHA256: "94559b3b528995a49452f9f2404cec74f2efd7d06e0a000a8cd214b02c3666eb"
   DENO_VERSION: "2.9.8"
   DENO_SHA256: "e890975bc2549807bbcc0b584ffafda72cc7c93349dd99c80483dd784f6c4609"
   NODE_VERSION: "24.21.0"
@@ -53,22 +55,25 @@ env:
 
 jobs:
   checks:
-    name: Checks (is this a release?)
+    name: Version (is this a release?)
     runs-on: ubuntu-latest
     permissions:
       contents: read
     outputs:
       release: ${{ steps.release.outputs.release }}
       tag: ${{ steps.release.outputs.tag }}
-      digest: ${{ steps.digest.outputs.digest }}
-      jsr_name: ${{ steps.digest.outputs.jsr_name }}
-      npm_name: ${{ steps.digest.outputs.npm_name }}
+      digest: ${{ steps.record.outputs.digest }}
+      jsr_name: ${{ steps.record.outputs.jsr_name }}
+      npm_name: ${{ steps.record.outputs.npm_name }}
+      tested_on: ${{ steps.record.outputs.tested_on }}
     steps:
-      # Token-less, full history and tags (the compatibility gate compares with the last tag).
+      # Token-less, this commit only: the tags are read from GitHub with ls-remote.
       - name: Checkout (no credentials)
         run: |
-          git clone -q "https://github.com/${GITHUB_REPOSITORY}" .
-          git checkout -q --detach "$GITHUB_SHA"
+          git init -q .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}"
+          git fetch -q --depth=1 origin "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
       # A release when jsr.json's version has no tag on GitHub yet; a re-run when the tag is on THIS
@@ -109,71 +114,35 @@ jobs:
             exit 1
           fi
 
-      - name: Install Bun ${{ env.BUN_VERSION }}, Node ${{ env.NODE_VERSION }}, Deno ${{ env.DENO_VERSION }} (pinned by sha256)
+      # What the release tooling recorded for this version, read from the commit (nothing is built
+      # or run here): the digest of the npm package that was proved locally (npm-dist.sha256,
+      # written by `bun run bump`: the npm job must rebuild exactly that), the package names, and
+      # the README's "Tested on:" lines for the Release page.
+      - name: The release's record (npm digest, names, Tested on)
+        id: record
         if: steps.release.outputs.release == 'true'
         run: |
-          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/bun.zip" "https://github.com/oven-sh/bun/releases/download/bun-v${BUN_VERSION}/bun-linux-x64.zip"
-          echo "${BUN_SHA256}  $RUNNER_TEMP/bun.zip" | sha256sum -c -
-          unzip -q "$RUNNER_TEMP/bun.zip" -d "$RUNNER_TEMP"
-          mkdir -p "$HOME/.bun/bin" && mv "$RUNNER_TEMP/bun-linux-x64/bun" "$HOME/.bun/bin/bun"
-          echo "$HOME/.bun/bin" >> "$GITHUB_PATH"
-          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/node.tar.xz" "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz"
-          echo "${NODE_SHA256}  $RUNNER_TEMP/node.tar.xz" | sha256sum -c -
-          mkdir -p "$HOME/node" && tar -xJf "$RUNNER_TEMP/node.tar.xz" -C "$HOME/node" --strip-components=1
-          echo "$HOME/node/bin" >> "$GITHUB_PATH"
+          D="$(tr -d ' \r\n' < npm-dist.sha256)"
+          if ! printf '%s' "$D" | grep -Eq '^[0-9a-f]{64}$'; then echo "::error::npm-dist.sha256 does not hold one sha256 digest"; exit 1; fi
+          echo "npm-dist.sha256: $D"
+          echo "digest=$D" >> "$GITHUB_OUTPUT"
+          echo "jsr_name=$(jq -r .name jsr.json)" >> "$GITHUB_OUTPUT"
+          echo "npm_name=$(sed -n 's/^export const NPM_NAME = "\(.*\)";$/\1/p' scripts/npm/build.ts)" >> "$GITHUB_OUTPUT"
+          T="$(grep -E '^Tested on: ' README.md | tr -d '\r' | paste -sd '|' - || true)"
+          echo "Tested on: ${T:-(no line in README.md)}"
+          echo "tested_on=${T}" >> "$GITHUB_OUTPUT"
+
+      - name: Install Deno ${{ env.DENO_VERSION }} (pinned by sha256)
+        if: steps.release.outputs.release == 'true'
+        run: |
           curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/deno.zip" "https://github.com/denoland/deno/releases/download/v${DENO_VERSION}/deno-x86_64-unknown-linux-gnu.zip"
           echo "${DENO_SHA256}  $RUNNER_TEMP/deno.zip" | sha256sum -c -
           mkdir -p "$HOME/.deno/bin" && unzip -q "$RUNNER_TEMP/deno.zip" -d "$HOME/.deno/bin"
           echo "$HOME/.deno/bin" >> "$GITHUB_PATH"
 
-      - name: Install dev dependencies
-        if: steps.release.outputs.release == 'true'
-        run: bun install --frozen-lockfile
-
-      # No release without its two required reviews on record (workspace review-process.md § 0,
-      # letter H35): cmem/release.md's entry for this version names the security review and the
-      # hardening review, each ended by an empty round. A NEW release only: a re-run is the same
-      # commit, already checked.
-      - name: The release's security and hardening reviews are recorded
-        if: steps.release.outputs.state == 'new'
-        run: |
-          bun run reviews:selftest
-          bun run reviews
-
-      # The gate is CI's `gates` job, on Bun (the project's runtime since 2026-10-12).
-      - name: Gate (types, lint, manifest, surface, fixtures, browser, tests)
-        if: steps.release.outputs.release == 'true'
-        run: bun run gate
-
-      # The compatibility gate on the candidate (letter H6): the jsr.json bump since the previous
-      # tag must meet the surface floor, and for a patch / minor the previous tag's tests must pass.
-      - name: Compatibility gate (release)
-        if: steps.release.outputs.release == 'true'
-        run: bun run compat --release
-
-      - name: Release script self-test (scripts/github-release.ts)
-        if: steps.release.outputs.release == 'true'
-        run: bun run release:selftest
-
-      # The npm tarball, built from this commit, installed into a scratch consumer and run.
-      - name: npm package (built, packed, installed, run)
-        if: steps.release.outputs.release == 'true'
-        run: bun run npm:prove
-
-      # What the npm job must rebuild, byte for byte, before it may publish; and the names the
-      # release script needs, since its jobs check out nothing.
-      - name: Digest of the proved dist/
-        id: digest
-        if: steps.release.outputs.release == 'true'
-        run: |
-          D=$(cd dist && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
-          echo "dist/ digest: $D"
-          echo "digest=$D" >> "$GITHUB_OUTPUT"
-          echo "jsr_name=$(jq -r .name jsr.json)" >> "$GITHUB_OUTPUT"
-          echo "npm_name=$(jq -r .name dist/package.json)" >> "$GITHUB_OUTPUT"
-
-      # The exact tree the jsr job publishes: jsr.json and its publish.include, fetched sparsely
-      # at this commit, nothing installed.
+      # Part of publishing, not a test of the code: the registry's own acceptance of the exact tree
+      # the jsr job uploads (jsr.json and its publish.include, fetched sparsely at this commit,
+      # nothing installed), BEFORE the tag is made — a refusal after the tag could not be undone.
       - name: JSR publish dry run (the jsr job's tree)
         if: steps.release.outputs.release == 'true'
         run: |
@@ -244,6 +213,7 @@ jobs:
           RELEASE_TAG: ${{ needs.checks.outputs.tag }}
           JSR_PACKAGE: ${{ needs.checks.outputs.jsr_name }}
           NPM_PACKAGE: ${{ needs.checks.outputs.npm_name }}
+          TESTED_ON: ${{ needs.checks.outputs.tested_on }}
         run: bun "$RUNNER_TEMP/github-release.ts" page
 
   jsr:
@@ -368,13 +338,14 @@ jobs:
           fi
 
       # scripts/npm/build.ts needs no dependency (node: builtins only); it must reproduce, byte for
-      # byte, the dist/ that checks packed, installed and ran.
-      - name: Rebuild dist/ and match the checks' digest
+      # byte, the dist/ that was packed, installed and run LOCALLY before the push: its digest was
+      # committed with the bump (npm-dist.sha256, scripts/npm/digest.ts) and read by `checks`.
+      - name: Rebuild dist/ and match the recorded digest
         run: |
           bun scripts/npm/build.ts
           D=$(cd dist && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
-          echo "dist/ digest: $D (checks: ${{ needs.checks.outputs.digest }})"
-          if [ "$D" != "${{ needs.checks.outputs.digest }}" ]; then echo "::error::dist/ differs from the one checks proved"; exit 1; fi
+          echo "dist/ digest: $D (npm-dist.sha256: ${{ needs.checks.outputs.digest }})"
+          if [ "$D" != "${{ needs.checks.outputs.digest }}" ]; then echo "::error::dist/ differs from the package the release recorded (npm-dist.sha256)"; exit 1; fi
           if jq -e 'has("scripts")' dist/package.json > /dev/null; then echo "::error::dist/package.json has scripts: npm would run them"; exit 1; fi
 
       # DIAGNOSTIC (2026-10-21: v1.1.1's first try ended in ENEEDAUTH, npm's silent fallback when

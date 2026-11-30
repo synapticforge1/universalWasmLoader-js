@@ -44,6 +44,7 @@
     "abi.js",
     "wit-parser.js",
     "wasi.js",
+    "host.js",
     "scripts/**/*.ts"
   ]
 }
