@@ -47,7 +47,8 @@ function run(cmd: string, args: string[], cwd: string): string {
  * folder replaces the file in one step). A failure before the renames removes the copies and
  * leaves `to` as it was. A failure DURING the renames (a target held open by another program)
  * puts back every file already replaced, from the `<name>.old` it was moved to, and removes the
- * copies; if a file cannot be put back either, the error names it, and its `.old` is left.
+ * copies, and removes any file that was not there before; if a file cannot be put back either,
+ * the error names it, and its `.old` is left.
  */
 export function install(from: string, to: string, names: string[]): void {
   const missing = names.filter((n) => !existsSync(join(from, n)) || statSync(join(from, n)).size === 0);
@@ -61,17 +62,28 @@ export function install(from: string, to: string, names: string[]): void {
   }
   const old = (n: string) => join(to, `${n}.old`);
   const moved: string[] = []; // targets moved aside to <name>.old, in order
+  const created: string[] = []; // targets that did not exist before and were put in place
   try {
     for (const n of names) {
-      if (existsSync(join(to, n))) {
+      const existed = existsSync(join(to, n));
+      if (existed) {
         rmSync(old(n), { force: true });
         renameSync(join(to, n), old(n));
         moved.push(n);
       }
       renameSync(staged(n), join(to, n));
+      if (!existed) created.push(n);
     }
   } catch (e) {
     const stuck: string[] = [];
+    // A file that was not there before is taken away again: "as it was" means that too.
+    for (const n of created) {
+      try {
+        rmSync(join(to, n), { force: true });
+      } catch {
+        stuck.push(`${n} (new, could not be removed)`);
+      }
+    }
     for (const n of moved) {
       try {
         rmSync(join(to, n), { force: true });
@@ -84,7 +96,7 @@ export function install(from: string, to: string, names: string[]): void {
     const reason = e instanceof Error ? e.message : String(e);
     const state = stuck.length === 0
       ? "every file was put back as it was"
-      : `NOT put back: ${stuck.join(", ")} (each is beside its target as <name>.old)`;
+      : `NOT put back: ${stuck.join(", ")} (a replaced file is beside its target as <name>.old)`;
     throw new Error(`the fixtures could not be replaced (${reason}); ${state}`);
   }
   for (const n of moved) rmSync(old(n), { force: true });

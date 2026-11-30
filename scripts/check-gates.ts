@@ -461,6 +461,17 @@ try {
     const same = readFileSync(join(kept, "a.wasm"), "utf8") === "new" && readFileSync(join(kept, "a.wit"), "utf8") === "new";
     return /^the fixtures could not be replaced \(.+\); every file was put back as it was$/.test(said) && same && files === "a.wasm a.wit a.wit.old";
   });
+  writeFileSync(join(built, "0new.wasm"), "newer");
+  test("fixtures: a file that was NOT there before is taken away again when a later one fails", () => {
+    let threw = false;
+    try {
+      install(built, kept, ["0new.wasm", "a.wasm", "a.wit"]);
+    } catch {
+      threw = true;
+    }
+    const same = readFileSync(join(kept, "a.wasm"), "utf8") === "new" && readFileSync(join(kept, "a.wit"), "utf8") === "new";
+    return threw && same && readdirSync(kept).sort().join(" ") === "a.wasm a.wit a.wit.old";
+  });
 } finally {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
 }

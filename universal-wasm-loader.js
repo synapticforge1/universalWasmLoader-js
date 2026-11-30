@@ -333,7 +333,7 @@ export async function wasmImport(wasmPath, hostCallbacks = {}, options = {}) {
   // whatever the spelling.
   const self = new URL(import.meta.url);
   if (wasmUrl.protocol === self.protocol && wasmUrl.host === self.host && wasmUrl.pathname === self.pathname) {
-    throw new TypeError(`wasmImport: wasmPath ${JSON.stringify(cleanPath.slice(0, 80))} names no module: it resolves to the loader's own file`);
+    throw new TypeError(`wasmImport: wasmPath ${JSON.stringify(cleanPath)} names no module: it resolves to the loader's own file`);
   }
 
   // WIT auto-detection: absent → raw exports; any other failure throws (SPEC §2).
