@@ -488,6 +488,73 @@ describe("SPEC 4.1.0 §11.5 — the size limit of a fetched body", () => {
       });
     });
   }
+  /**
+   * Run `fn` with `fetch` answering every URL ending in a key of `bodies` with that body, handed
+   * over in exactly the given pieces (a real server cannot send an empty piece), and a 404 for
+   * any other URL. `host.js` looks `fetch` up when it calls it.
+   * @param {Record<string, { type: string, pieces: Uint8Array[], length?: boolean }>} bodies
+   * @param {() => Promise<void>} fn
+   */
+  const withPieces = async (bodies, fn) => {
+    const real = globalThis.fetch;
+    globalThis.fetch = /** @type {any} */ ((/** @type {URL} */ url) => {
+      const key = Object.keys(bodies).find((k) => String(url).endsWith(k));
+      if (key === undefined) return Promise.resolve(new Response(null, { status: 404 }));
+      const { type, pieces, length } = /** @type {{ type: string, pieces: Uint8Array[], length?: boolean }} */ (bodies[key]);
+      const size = pieces.reduce((n, p) => n + p.byteLength, 0);
+      let i = 0;
+      const stream = new ReadableStream({
+        pull(c) {
+          if (i < pieces.length) c.enqueue(pieces[i++]);
+          else c.close();
+        },
+      });
+      const headers = { "content-type": type, ...(length ? { "content-length": String(size) } : {}) };
+      return Promise.resolve(new Response(stream, { headers }));
+    });
+    try {
+      await fn();
+    } finally {
+      globalThis.fetch = real;
+    }
+  };
+  const split = (/** @type {Uint8Array} */ b, /** @type {number[]} */ at) => {
+    const out = [];
+    let from = 0;
+    for (const to of [...at, b.byteLength]) {
+      out.push(b.slice(from, to));
+      from = to;
+    }
+    return out;
+  };
+  const empty = new Uint8Array(0);
+  /** @type {[string, (b: Uint8Array) => Uint8Array[]][]} */
+  const shapes = [
+    ["the whole body, then an empty piece", (b) => [b, empty]],
+    ["an empty piece, then the whole body", (b) => [empty, b]],
+    ["three pieces with empty ones between", (b) => { const [x, y, z] = split(b, [10, 60]); return [/** @type {Uint8Array} */ (x), empty, /** @type {Uint8Array} */ (y), empty, /** @type {Uint8Array} */ (z)]; }],
+    ["one byte at a time", (b) => Array.from(b, (v) => Uint8Array.of(v))],
+    ["one piece that is a view into a larger buffer", (b) => { const big = new Uint8Array(b.byteLength + 4096); big.set(b, 100); return [big.subarray(100, 100 + b.byteLength)]; }],
+  ];
+  for (const [name, cut] of shapes) {
+    for (const length of [true, false]) {
+      it(`every byte arrives, the .wit and the .wasm: ${name}, ${length ? "length declared" : "no length"}`, async () => {
+        const wasm = await readFile(fixture("math_50.wasm"));
+        const wit = await readFile(fixture("math_50.wit"));
+        for (const type of ["application/octet-stream", "application/wasm"]) {
+          const bodies = {
+            "/s/math_50.wasm": { type, pieces: cut(wasm), length },
+            "/s/math_50.wit": { type: "text/plain", pieces: cut(wit), length },
+          };
+          await withPieces(bodies, async () => {
+            const m = /** @type {any} */ (await wasmImport("http://pieces.invalid/s/math_50.wasm", {}, { maxBytes: 115 }));
+            assertStrictEquals(m.add(3, 4), 7);
+            assertThrows(() => m.add("x", 1), TypeError); // the .wit arrived whole: typed calls
+          });
+        }
+      });
+    }
+  }
   it("maxBytes must be a positive integer (a count of bytes) or Infinity", async () => {
     for (const maxBytes of [0, -0, -1, 0.5, 114.5, Number.NaN, Number.NEGATIVE_INFINITY, /** @type {any} */ ("100"), /** @type {any} */ (100n)]) {
       await assertRejects(wasmImport(fixture("math_50.wasm"), {}, { maxBytes }), {

@@ -63,16 +63,28 @@ export async function readFileUrl(url) {
   // Only a regular file is read. A device or a pipe is refused before a byte is read: `/dev/zero`
   // never ends (a read of it grows until memory runs out), `/dev/stdin`, a FIFO and Windows' `CON`
   // wait for input that may never come, and a local file has no time limit (SPEC §11). Judged on
-  // the name first (a FIFO would block the open itself), then again on the open file.
+  // the name first, then again on the open file. The open itself does not wait: a FIFO put in
+  // the name's place between the two would block a plain open until a writer came (seen, under
+  // Linux, after 620 swaps), so it is opened non-blocking where the system has the flag (Windows
+  // has no FIFOs and no flag) and then refused by the second judgement.
   const { open, stat } = await import("node:fs/promises");
+  const { constants } = await import("node:fs");
   const notAFile = () => new Error("not a regular file (a folder, a device or a pipe): only files are read");
+  /** @param {unknown} e */
+  const absent = (e) => /** @type {{ code?: string }} */ (e)?.code === "ENOENT";
   try {
     if (!(await stat(url)).isFile()) throw notAFile();
   } catch (e) {
-    if (/** @type {{ code?: string }} */ (e)?.code === "ENOENT") return null;
+    if (absent(e)) return null;
     throw e;
   }
-  const file = await open(url, "r");
+  let file;
+  try {
+    file = await open(url, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+  } catch (e) {
+    if (absent(e)) return null; // removed between the two: as absent as it would have been before
+    throw e;
+  }
   try {
     if (!(await file.stat()).isFile()) throw notAFile();
     return new Uint8Array(await file.readFile());

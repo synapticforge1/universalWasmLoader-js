@@ -172,10 +172,12 @@ function capped(url, res, max, limitName, state) {
  * The whole body of `res`, at most `max` bytes (SPEC §11.5). A read failure (a connection cut
  * mid-body) becomes an error naming the URL; a timeout or an abort still wins, in `fetchOnce`.
  *
- * Read straight from the counting stream into one buffer, sized from the declared length when
- * there is one: through `new Response(stream).arrayBuffer()`, Bun and Deno held a second whole
- * copy of the body (measured, 96 MiB: +100 MiB). With no declared length the chunks are kept
- * and joined once at the end.
+ * Read straight from the counting stream into ONE buffer of our own (through
+ * `new Response(stream).arrayBuffer()`, Bun and Deno held a second whole copy of the body:
+ * measured, 96 MiB, +100 MiB). No piece the runtime hands over is kept past its read: Deno hands
+ * each piece over as a view into a far larger buffer, so keeping a million 1-byte pieces kept
+ * gigabytes. The buffer is the declared length when there is one, else it doubles, never past
+ * the limit. Only a first piece that is the whole body (Bun hands one over) is used as it is.
  * @param {URL} url
  * @param {Response} res
  * @param {number} max
@@ -198,43 +200,56 @@ async function bodyBytes(url, res, max, limitName) {
     return whole;
   }
   const reader = stream.getReader();
-  /** @type {Uint8Array<ArrayBuffer> | null} one buffer of the declared length, once needed */
-  let buf = null;
-  /** @type {Uint8Array[]} */
-  const chunks = [];
+  /** @type {Uint8Array | null} the first piece, used as it is while it is the only one */
+  let first = null;
+  /** @type {Uint8Array<ArrayBuffer>} our buffer, once a second piece arrives */
+  let buf = new Uint8Array(0);
   let total = 0;
+  /** Room for `need` bytes: the declared length if it holds them, else double, within the limit. */
+  const room = (/** @type {number} */ need) => {
+    if (need <= buf.byteLength) return;
+    const size = state.length !== null && need <= state.length
+      ? state.length
+      : Math.max(need, Math.min(Math.max(buf.byteLength * 2, 1 << 16), max));
+    const grown = new Uint8Array(size);
+    grown.set(buf.subarray(0, total));
+    buf = grown;
+  };
   try {
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
-      const fits = state.length !== null && total + value.byteLength <= state.length;
-      // A body in pieces, its length declared: copy them into one buffer of that length. A
-      // first piece that IS the whole body (Bun hands one over) is kept as it is, not copied.
-      if (buf === null && fits && !(total === 0 && value.byteLength === state.length)) {
-        buf = new Uint8Array(/** @type {number} */ (state.length));
+      if (value.byteLength === 0) continue; // an empty piece carries nothing
+      if (total === 0 && first === null) {
+        first = value;
+        total = value.byteLength;
+        continue;
       }
-      if (buf !== null && fits) {
-        buf.set(value, total);
+      if (first !== null) {
+        // A second piece: from here on, our own buffer (the runtime's pieces are not kept).
+        const held = first;
+        first = null;
+        total = 0;
+        room(held.byteLength + value.byteLength);
+        buf.set(held, 0);
+        total = held.byteLength;
       } else {
-        // No declared length, or more than declared (a runtime normally refuses that itself).
-        if (buf !== null) chunks.push(buf.subarray(0, total));
-        buf = null;
-        chunks.push(value);
+        room(total + value.byteLength);
       }
+      buf.set(value, total);
       total += value.byteLength;
     }
   } catch (e) {
     throw state.over ?? state.cut ?? readError(url, e);
   }
-  if (buf !== null) return total === buf.byteLength ? buf : buf.subarray(0, total);
-  if (chunks.length === 1) return /** @type {Uint8Array<ArrayBuffer>} */ (chunks[0]);
-  const all = new Uint8Array(total);
-  let at = 0;
-  for (const c of chunks) {
-    all.set(c, at);
-    at += c.byteLength;
+  if (first !== null) {
+    // One piece is the whole body. A view into a far larger buffer is copied, so that buffer is
+    // not held for as long as the caller keeps the bytes.
+    return first.byteLength * 2 < first.buffer.byteLength
+      ? first.slice()
+      : /** @type {Uint8Array<ArrayBuffer>} */ (first);
   }
-  return all;
+  return total === buf.byteLength ? buf : buf.subarray(0, total);
 }
 
 /**
