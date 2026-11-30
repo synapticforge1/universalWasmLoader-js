@@ -1,5 +1,5 @@
 {
-  "spec": "4.0.1",
+  "spec": "4.1.0",
   "exports": {
     ".": "./universal-wasm-loader.js"
   },
@@ -8,6 +8,7 @@
     "InstancePool#constructor": "constructor(wasmPath: string | URL, hostCallbacks?: HostCallbacks, size?: number, options?: LoadOptions)",
     "InstancePool#release": "release(instance: WebAssembly.Exports | ModuleExports): void",
     "InstancePool#run": "run<T>(fn: (instance: WebAssembly.Exports | ModuleExports) => T | Promise<T>): Promise<T>",
+    "LoadOptions#maxBytes": "maxBytes?: number",
     "LoadOptions#signal": "signal?: AbortSignal",
     "LoadOptions#timeoutMs": "timeoutMs?: number",
     "class InstancePool": "export declare class InstancePool",

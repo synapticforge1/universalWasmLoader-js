@@ -70,7 +70,9 @@ replaced the old caller-allocated out-parameter convention. The change lives in 
 
 ## Conformance / SPEC
 
-`SPEC.md` is the cross-language contract; currently **v4.0.1** (2026-11-09; shipped in 2.0.3,
+`SPEC.md` is the cross-language contract; currently **v4.1.0** (2026-11-30, NOT released: §11.5,
+a size limit on fetched bodies, `options.maxBytes`, default 256 MiB, and a fixed 1 MiB for the
+`.wit`; owner: "add the spec 11 limit"). Released is **v4.0.1** (2026-11-09; shipped in 2.0.3,
 2026-11-10). 4.0.1 is a clarification: §11.1's port allowance for a
 zero-value options type, the owner's "adjust for go" ruling (ledger C35; [spec-4.0.0.md](spec-4.0.0.md)
 § Port allowances). 4.0.0 (2026-11-07, owner's decisions on workspace letter H29: absent-vs-failed

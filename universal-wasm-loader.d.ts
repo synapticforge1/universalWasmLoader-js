@@ -25,6 +25,12 @@ export interface LoadOptions {
    * days, the longest a timer holds) is no limit.
    */
   timeoutMs?: number;
+  /**
+   * Size limit in bytes for the `.wasm` body fetched over http(s). Default: 268435456 (256 MiB).
+   * `Infinity` disables it. A body that declares or delivers more fails the load, naming the URL
+   * and the limit. The `.wit` has a fixed limit of 1048576 bytes (1 MiB). Local files have none.
+   */
+  maxBytes?: number;
   /** Aborts the load; the load rejects with the signal's reason. */
   signal?: AbortSignal;
 }

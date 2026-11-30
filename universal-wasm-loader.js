@@ -47,21 +47,101 @@ const ignore = () => undefined;
 /** The longest delay a runtime's timer holds: 2^31 - 1 ms, about 24.8 days. */
 const MAX_TIMER_MS = 2 ** 31 - 1;
 
+/** The default size limit of a fetched `.wasm` body: 256 MiB (SPEC 4.1.0 §11.5). */
+const DEFAULT_MAX_BYTES = 2 ** 28;
+
+/** The fixed size limit of a fetched `.wit` body: 1 MiB (SPEC 4.1.0 §11.5). */
+const MAX_WIT_BYTES = 2 ** 20;
+
+/**
+ * @typedef {{ timeoutMs: number, maxBytes: number, signal: AbortSignal | undefined }} Resolved
+ */
+
 /**
  * Validate the caller's options and fill in the defaults.
  * @param {LoadOptions | undefined} options
- * @returns {{ timeoutMs: number, signal: AbortSignal | undefined }}
+ * @returns {Resolved}
  */
 function resolveOptions(options) {
   const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   if (typeof timeoutMs !== "number" || Number.isNaN(timeoutMs) || timeoutMs <= 0) {
     throw new TypeError(`wasmImport: options.timeoutMs must be a positive number or Infinity, got ${String(timeoutMs)}`);
   }
+  const maxBytes = options?.maxBytes ?? DEFAULT_MAX_BYTES;
+  if (typeof maxBytes !== "number" || Number.isNaN(maxBytes) || maxBytes <= 0) {
+    throw new TypeError(`wasmImport: options.maxBytes must be a positive number or Infinity, got ${String(maxBytes)}`);
+  }
   const signal = options?.signal;
   if (signal !== undefined && (typeof signal !== "object" || signal === null || typeof signal.aborted !== "boolean")) {
     throw new TypeError("wasmImport: options.signal must be an AbortSignal");
   }
-  return { timeoutMs, signal };
+  return { timeoutMs, maxBytes, signal };
+}
+
+/**
+ * The body of `res`, as a stream that fails once more than `max` bytes have come through
+ * (SPEC §11.5): the only bound on a body used to be the time limit, and a fast endless one is
+ * gigabytes inside it. A `Content-Length` over the limit fails before a byte is read. `null`
+ * when the response has no body stream (the caller reads it whole and checks the size after).
+ * The error is also kept in `state.over`, for a consumer that reports a stream error as its own.
+ * @param {URL} url
+ * @param {Response} res
+ * @param {number} max
+ * @param {string} limitName what set the limit, for the message
+ * @param {{ over: Error | null }} state
+ * @returns {ReadableStream<Uint8Array> | null}
+ */
+function capped(url, res, max, limitName, state) {
+  const tooBig = () => {
+    state.over = new Error(`wasmImport: ${url.href} is larger than the limit of ${max} bytes (${limitName})`);
+    return state.over;
+  };
+  const declared = Number(res.headers.get("content-length") ?? "");
+  if (res.headers.has("content-length") && Number.isFinite(declared) && declared > max) {
+    res.body?.cancel().catch(ignore);
+    throw tooBig();
+  }
+  if (!res.body) return null;
+  const reader = res.body.getReader();
+  let seen = 0;
+  return new ReadableStream({
+    async pull(controller) {
+      const { done, value } = await reader.read();
+      if (done) return controller.close();
+      seen += value.byteLength;
+      if (seen > max) {
+        reader.cancel().catch(ignore);
+        return controller.error(tooBig());
+      }
+      controller.enqueue(value);
+    },
+    cancel(reason) {
+      return reader.cancel(reason);
+    },
+  });
+}
+
+/**
+ * The whole body of `res`, at most `max` bytes (SPEC §11.5). A read failure (a connection cut
+ * mid-body) becomes an error naming the URL; a timeout or an abort still wins, in `fetchOnce`.
+ * @param {URL} url
+ * @param {Response} res
+ * @param {number} max
+ * @param {string} limitName
+ * @returns {Promise<Uint8Array<ArrayBuffer>>}
+ */
+async function bodyBytes(url, res, max, limitName) {
+  const state = { over: /** @type {Error | null} */ (null) };
+  const stream = capped(url, res, max, limitName, state);
+  let bytes;
+  try {
+    bytes = new Uint8Array(await (stream === null ? res : new Response(stream)).arrayBuffer());
+  } catch (e) {
+    if (state.over !== null) throw state.over;
+    throw new Error(`wasmImport: could not read the response from ${url.href}: ${/** @type {Error} */ (e)?.message ?? e}`, { cause: e });
+  }
+  if (bytes.byteLength > max) throw new Error(`wasmImport: ${url.href} is larger than the limit of ${max} bytes (${limitName})`);
+  return bytes;
 }
 
 /**
@@ -78,7 +158,7 @@ function httpStatus(res) {
  * become an error naming the URL; an error thrown by `use` reaches the caller as it is.
  * @template T
  * @param {URL} url
- * @param {{ timeoutMs: number, signal: AbortSignal | undefined }} opts
+ * @param {Resolved} opts
  * @param {(res: Response) => Promise<T>} use
  * @returns {Promise<T>}
  */
@@ -138,26 +218,10 @@ async function readLocal(url) {
 }
 
 /**
- * The whole body of a response, with a read failure (a connection cut mid-body) turned into an
- * error naming the URL. A timeout or an abort still wins: `fetchOnce` reports those.
- * @template T
- * @param {URL} url
- * @param {() => Promise<T>} read
- * @returns {Promise<T>}
- */
-async function readBody(url, read) {
-  try {
-    return await read();
-  } catch (e) {
-    throw new Error(`wasmImport: could not read the response from ${url.href}: ${/** @type {Error} */ (e)?.message ?? e}`, { cause: e });
-  }
-}
-
-/**
  * Instantiate a .wasm file from a URL, returning raw exports.
  * @param {URL} url
  * @param {WebAssembly.Imports} importObject
- * @param {{ timeoutMs: number, signal: AbortSignal | undefined }} opts
+ * @param {Resolved} opts
  * @returns {Promise<WebAssembly.Exports>}
  */
 async function instantiateWasm(url, importObject, opts) {
@@ -178,10 +242,19 @@ async function instantiateWasm(url, importObject, opts) {
     // `.wasm` as e.g. application/octet-stream takes the arrayBuffer path instead.
     const mime = (response.headers.get("content-type") ?? "").replace(/;.*$/s, "").trim().toLowerCase();
     if (typeof WebAssembly.instantiateStreaming === "function" && mime === "application/wasm") {
-      const { instance } = await WebAssembly.instantiateStreaming(response, importObject);
-      return instance.exports;
+      const state = { over: /** @type {Error | null} */ (null) };
+      const stream = capped(url, response, opts.maxBytes, "options.maxBytes", state);
+      // The same response, its body counted. A runtime may report the stream's failure as an
+      // error of its own: the size error is the one the caller gets.
+      const counted = stream === null ? response : new Response(stream, { status: response.status, headers: response.headers });
+      try {
+        const { instance } = await WebAssembly.instantiateStreaming(counted, importObject);
+        return instance.exports;
+      } catch (e) {
+        throw state.over ?? e;
+      }
     }
-    const bytes = await readBody(url, () => response.arrayBuffer());
+    const bytes = await bodyBytes(url, response, opts.maxBytes, "options.maxBytes");
     const { instance } = await WebAssembly.instantiate(bytes, importObject);
     return instance.exports;
   });
@@ -207,7 +280,7 @@ function witUrlFor(wasmUrl) {
  * or HTTP 404 / 410 — which selects raw exports. Every other failure throws: another HTTP
  * status, a network error, a timeout, an unreadable file.
  * @param {URL | null} witUrl
- * @param {{ timeoutMs: number, signal: AbortSignal | undefined }} opts
+ * @param {Resolved} opts
  * @returns {Promise<string | null>}
  */
 async function readWit(witUrl, opts) {
@@ -223,7 +296,8 @@ async function readWit(witUrl, opts) {
       await res.body?.cancel().catch(ignore); // the error page is not downloaded
       throw new Error(`wasmImport: HTTP ${httpStatus(res)} for ${witUrl.href}`);
     }
-    return readBody(witUrl, () => res.text());
+    const bytes = await bodyBytes(witUrl, res, MAX_WIT_BYTES, "the fixed limit for a .wit");
+    return new TextDecoder().decode(bytes);
   });
 }
 
@@ -316,7 +390,7 @@ function assertVersion(rawExports, requestedVersion, wasmPath) {
  *
  * @param {string | URL} wasmPath - Path or URL to the .wasm file. Append `@N` to pin to a version.
  * @param {HostCallbacks} [hostCallbacks] - Host import callbacks keyed by camelCase WIT name.
- * @param {LoadOptions} [options] - Per-fetch time limit and an abort signal (SPEC §11).
+ * @param {LoadOptions} [options] - Per-fetch time limit, size limit and an abort signal (SPEC §11).
  * @returns {Promise<WebAssembly.Exports | ModuleExports>}
  */
 export async function wasmImport(wasmPath, hostCallbacks = {}, options = {}) {

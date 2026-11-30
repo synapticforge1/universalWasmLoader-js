@@ -37,17 +37,18 @@ Last verified: 2026-11-30. Open items only; details live in the linked files. Cl
 - **OW11. macOS is `pending`** ([platforms.md](platforms.md)): `host.js --self-check` and the suite
   have not run on a Mac. Run them in a test clone (`../../workspace/tools/test-clone.ts`, letter
   H46) when the machine is at hand; this repo needs no `cmem/local/test-inputs.txt`.
-- **OW12. 🗓️ OWNER: a cap on a fetched `.wit` / `.wasm` body** (review finding R34). Today the only
-  bound is the time limit: an endless `.wit` reached 4.8 GB inside 4 s on Node. A cap is a new
-  limit in SPEC § 11 and an option name, so it reaches the nine ports. A suggestion to start from:
-  a fixed 1 MiB for the `.wit`, `options.maxBytes` for the `.wasm`, SPEC 4.1.0.
-- **OW13. 🗓️ OWNER: GitHub settings** (R48). The `main` ruleset blocks only deletion and
-  force-push, and CI no longer tests: a push of `main` with a new version publishes with nothing
-  in between. The `v*` ruleset does not block tag CREATION. Not readable without the owner's
-  session: bypass actors and collaborators, deploy keys, webhooks, installed apps, secret scanning
-  with push protection, dependency alerts, Actions permissions, the registry publisher links, 2FA.
-- **OW14. 🗓️ OWNER: confirm one licensor** (R46): `LICENSE` here says "Jon Marcum", 2026; wasmtk's
-  says "J.R. Marcum", 2024.
+- **OW12. The size limit of a fetched body is in SPEC 4.1.0 § 11.5 and in the code, NOT released**
+  (R34; owner, 2026-11-30: "add the spec 11 limit"). `options.maxBytes`, default 256 MiB, for the
+  `.wasm`; a fixed 1 MiB for the `.wit`. The DEFAULT and the VERSION (a minor, though the limits
+  refuse what 4.0.1 took) were this session's choice: the owner may change either until release.
+  The nine ports have notice in workspace letter C60; answer there when `main` carries it.
+- **OW13. GitHub settings: closed on the owner's word** (R48; 2026-11-30: "github settings are
+  live"). Read that day without a session: `main` blocks deletion and force-push; `v*` blocks
+  deletion, force-push and update; both rulesets last changed 2026-11-20. The rest (bypass actors,
+  keys, apps, secret scanning, Actions permissions, 2FA) is not readable from outside.
+- **OW14. One licensor: answered** (R46; owner, 2026-11-30: "Jon Marcum and J.R. Marcum are one in
+  the same"). Nothing in this repo differs. The three wasmtk notices that do, and the two
+  binaryang texts quoting them, are asked for in workspace letter C59 (this repo created it).
 - **OW18. A failed load is no longer cached** by `createSingleton` / `InstancePool` (R36, fixed
   2026-11-30). SPEC § 6.1 is silent, so the ports may differ: one more sentence for OW3's list.
 - **OW19. `@types/node` is a `~22.18.0` range in `package.json`** (R51; the lockfile pins it).

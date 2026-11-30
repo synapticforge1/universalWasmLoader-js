@@ -3,7 +3,7 @@
 Use this document as the starting prompt when implementing a new language port of the universalWasmLoader spec. It captures the design ideal, the proven architecture, and the hard-won lessons from the Rust port.
 
 > **Read this first (corrected 2026-11-30).** [`SPEC.md`](SPEC.md) is the contract, at version
-> 4.0.1; where this prompt and SPEC.md differ, SPEC.md is right. Three things this prompt used to
+> 4.1.0; where this prompt and SPEC.md differ, SPEC.md is right. Three things this prompt used to
 > say are no longer true and have been corrected below:
 >
 > - **There is one ABI profile, the Canonical ABI** (SPEC § 4, § 5). The "Wasic ABI" (`__malloc`,

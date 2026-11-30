@@ -29,8 +29,8 @@ Updated: 2026-11-30, at the end of the session
 3. macOS: `host.js --self-check` and the suite in a test clone (OW11).
 
 ## Waiting on owner
-- "merge to main" for `review-2026-11-30`; the body cap (OW12), the GitHub settings (OW13), the
-  licensor's name (OW14).
+- "merge to main" for `review-2026-11-30`; the size limit's default and version, if not as chosen
+  (OW12).
 - Three SPEC readings (OW3) and the missing `s64` / `f32` parameter fixture (OW4).
 - The Mac test machines for the `pending` platforms (platforms.md).
 

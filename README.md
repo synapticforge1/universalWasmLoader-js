@@ -151,6 +151,7 @@ returned. Every other `.wit` failure throws, so a module never silently loses it
 | `wasmPath` | `string \| URL` | Path or `URL` of the `.wasm` file. A relative string resolves against the loader's own location. Append `@N` to pin to a major version. |
 | `hostCallbacks` | `Record<string, Function>` | Host functions the WASM module calls into JS. Flat object, camelCase keys; one for every WIT `import`. |
 | `options.timeoutMs` | `number` | Time limit for EACH http(s) fetch (the `.wit`, then the `.wasm`), from the request to the last byte. Default `30000`; `Infinity` disables it. Any positive number is accepted: a fractional limit rounds up, and one above 2³¹ − 1 ms (about 24.8 days, the longest a timer holds) is no limit. |
+| `options.maxBytes` | `number` | Size limit of the `.wasm` body fetched over http(s). Default `268435456` (256 MiB); `Infinity` disables it. A body that declares or delivers more fails the load, naming the URL and the limit. The `.wit` has a fixed limit of 1 MiB. Local files have none. |
 | `options.signal` | `AbortSignal` | Aborts the load; it rejects with the signal's reason. |
 
 ```javascript
@@ -252,6 +253,7 @@ It also runs the previous release's tests against the new code.
 
 | Version | What changed | How to migrate |
 | --- | --- | --- |
+| after 2.0.3, not yet released (SPEC 4.1.0) | A `.wasm` fetched over http(s) may be at most 256 MiB by default, and a fetched `.wit` at most 1 MiB; there was no size limit. | For a larger `.wasm`, pass `{ maxBytes: Infinity }` (or a larger value) as the third argument. The `.wit` limit is fixed. |
 | 2.0.0 (SPEC 4.0.0) | A `.wit` that exists but fails to fetch (an HTTP status other than 404 / 410, a network error, a timeout) now **throws**; it used to load raw exports. | Serve the `.wit`, or remove it to load raw exports on purpose. |
 | 2.0.0 | A `.wit` that does not parse, or uses a type other than `s32` / `s64` / `f32` / `f64` / `bool` / `string`, now **throws**; it used to load an empty proxy, drop a malformed parameter, or read the type as `s32`. | Fix the `.wit`; regenerate it with `wasmtk`. |
 | 2.0.0 | A `.wit` export the module lacks now throws at load (it used to throw when called). | Regenerate the `.wit` from the module. |

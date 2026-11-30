@@ -41,7 +41,7 @@ const fixture = (name) => new URL(`./${name}`, import.meta.url);
  * Content-Type answers 200, `{ status }` answers that status, `"stall"` never answers, any other
  * path is a 404. `http:` loads take the `fetch` path that a browser takes; `file:` loads never
  * reach it.
- * @param {Record<string, { type: string, body: Uint8Array | string } | { status: number } | "stall">} routes
+ * @param {Record<string, { type: string, body: Uint8Array | string, chunked?: boolean } | { status: number } | "stall">} routes
  * @param {(base: string, hits: Map<string, number>) => Promise<void>} fn
  */
 async function withServer(routes, fn) {
@@ -58,6 +58,15 @@ async function withServer(routes, fn) {
     }
     if ("status" in route) {
       res.writeHead(route.status).end();
+      return;
+    }
+    if ("chunked" in route && route.chunked) {
+      // No Content-Length: the size is known only by counting what arrives.
+      res.writeHead(200, { "content-type": route.type });
+      const body = typeof route.body === "string" ? new TextEncoder().encode(route.body) : route.body;
+      const step = Math.max(1, Math.ceil(body.byteLength / 4));
+      for (let at = 0; at < body.byteLength; at += step) res.write(body.subarray(at, at + step));
+      res.end();
       return;
     }
     res.writeHead(200, { "content-type": route.type }).end(route.body);
@@ -380,6 +389,76 @@ describe("SPEC 4.0.0 §11 — fetch time limit and abort", () => {
     }
     const { add } = await wasmImport(fixture("math_50.wasm"), {}, { timeoutMs: Number.POSITIVE_INFINITY });
     assertStrictEquals(add(1, 1), 2);
+  });
+});
+
+describe("SPEC 4.1.0 §11.5 — the size limit of a fetched body", () => {
+  /** `math_50.wasm` (115 bytes) under `/m/`, with no `.wit`: by Content-Length, or chunked. */
+  const wasmRoute = async (/** @type {string} */ type, /** @type {boolean} */ chunked) => ({
+    "/m/math_50.wasm": { type, body: await readFile(fixture("math_50.wasm")), chunked },
+  });
+  /** @type {[string, string, boolean][]} */
+  const ways = [
+    ["declared by Content-Length, streaming compile", "application/wasm", false],
+    ["declared by Content-Length, read whole", "application/octet-stream", false],
+    ["not declared (chunked), streaming compile", "application/wasm", true],
+    ["not declared (chunked), read whole", "application/octet-stream", true],
+  ];
+  for (const [name, type, chunked] of ways) {
+    it(`a .wasm one byte over maxBytes is refused, naming the URL and the limit; at the limit it loads (${name})`, async () => {
+      await withServer(await wasmRoute(type, chunked), async (base, hits) => {
+        await assertRejects(wasmImport(`${base}/m/math_50.wasm`, {}, { maxBytes: 114 }), {
+          message: `wasmImport: ${base}/m/math_50.wasm is larger than the limit of 114 bytes (options.maxBytes)`,
+        });
+        assertStrictEquals(hits.get("/m/math_50.wasm"), 1); // one request, not retried
+        const m = /** @type {any} */ (await wasmImport(`${base}/m/math_50.wasm`, {}, { maxBytes: 115 }));
+        assertStrictEquals(m.add(3, 4), 7);
+      });
+    });
+  }
+  for (const chunked of [false, true]) {
+    it(`a .wit over 1 MiB is refused whatever maxBytes says; the .wasm is never fetched (${chunked ? "chunked" : "Content-Length"})`, async () => {
+      const wit = `// ${"x".repeat(2 ** 20)}\n${await readFile(fixture("math_50.wit"), "utf8")}`;
+      const routes = { ...(await mathRoutes("w")), "/w/math_50.wit": { type: "text/plain", body: wit, chunked } };
+      await withServer(routes, async (base, hits) => {
+        await assertRejects(wasmImport(`${base}/w/math_50.wasm`, {}, { maxBytes: Number.POSITIVE_INFINITY }), {
+          message: `wasmImport: ${base}/w/math_50.wit is larger than the limit of 1048576 bytes (the fixed limit for a .wit)`,
+        });
+        assertStrictEquals(hits.get("/w/math_50.wasm"), undefined);
+      });
+    });
+  }
+  it("a .wit of exactly 1 MiB loads", async () => {
+    const real = await readFile(fixture("math_50.wit"), "utf8");
+    const wit = `// ${"x".repeat(2 ** 20 - new TextEncoder().encode(real).byteLength - 4)}\n${real}`;
+    assertStrictEquals(new TextEncoder().encode(wit).byteLength, 2 ** 20);
+    await withServer(await mathRoutes("ok", wit), async (base) => {
+      const m = /** @type {any} */ (await wasmImport(`${base}/ok/math_50.wasm`));
+      assertStrictEquals(m.add(3, 4), 7);
+    });
+  });
+  it("maxBytes: Infinity disables the limit; a local file has none", async () => {
+    await withServer(await wasmRoute("application/wasm", true), async (base) => {
+      const m = /** @type {any} */ (await wasmImport(`${base}/m/math_50.wasm`, {}, { maxBytes: Number.POSITIVE_INFINITY }));
+      assertStrictEquals(m.add(3, 4), 7);
+    });
+    const { add } = await wasmImport(fixture("math_50.wasm"), {}, { maxBytes: 1 });
+    assertStrictEquals(add(1, 1), 2);
+  });
+  it("maxBytes must be a positive number", async () => {
+    for (const maxBytes of [0, -1, Number.NaN, /** @type {any} */ ("100")]) {
+      await assertRejects(wasmImport(fixture("math_50.wasm"), {}, { maxBytes }), {
+        name: "TypeError",
+        message: `wasmImport: options.maxBytes must be a positive number or Infinity, got ${String(maxBytes)}`,
+      });
+    }
+  });
+  it("createSingleton and InstancePool apply it to each load", async () => {
+    await withServer(await wasmRoute("application/wasm", false), async (base) => {
+      const refused = (/** @type {Error} */ e) => e.message.endsWith("is larger than the limit of 10 bytes (options.maxBytes)");
+      await assertRejects(createSingleton(`${base}/m/math_50.wasm`, {}, { maxBytes: 10 })(), refused);
+      await assertRejects(new InstancePool(`${base}/m/math_50.wasm`, {}, 1, { maxBytes: 10 }).acquire(), refused);
+    });
   });
 });
 
