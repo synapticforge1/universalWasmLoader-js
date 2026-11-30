@@ -7,14 +7,34 @@ path". This file is the record of WHY and of what was measured.
 
 ## What 4.0.0 refuses that 3.0.0 accepted
 
-| Rule (SPEC) | 1.1.2 did (measured) | 2.0.0 does |
-| --- | --- | --- |
-| §2 only an ABSENT `.wit` is raw | a `.wit` answering 500 → raw exports, silently | absent = ENOENT / HTTP 404 / 410 → raw; any other status, network error, time limit or abort → throws, before the `.wasm` is fetched |
-| §2 strict parsing | **the parser never failed**: garbage → an empty world → an EMPTY typed proxy; `func(a: s32 b: s32)` dropped `b`; `-> s99` / `u32` read as `s32` | the wasmtk subset (grammar in SPEC §2) or `invalid .wit <url>: <fault>`; a WIT export the module lacks fails the load |
-| §4 a callback for every WIT import | `imports_50` with no callbacks loaded; `scale` / `combine` returned 0 | refused at load, naming every missing one |
-| §4 callback return values | `undefined` / `null` → 0, `"12"` → 12, `2.9` → 2, `2 ** 31` → −2147483648, `true` → 1, `async` → NaN / 0 (only `bigint` refused, by the engine) | the argument domains in reverse, `TypeError` naming callback, import, type and value; void imports ignore it; a Promise is always refused; a `string`-result import is refused at load (not implemented in this profile) |
-| §4 typed-call arguments | coerced: `add("x",1)` = 1, `add(2.7,1)` = 3, `add(1)` = 1, `greet(42)` = "Hello, 42!" | arity and kinds checked, `TypeError`, no coercion (s32 integer in range, s64 bigint, f32/f64 number, bool boolean, string string) |
-| §11 time limit | a server that never answered HUNG the load (a stalled `.wit` also kept the `.wasm` from being requested) | 30 s per http(s) fetch, request to last byte; `{ timeoutMs, signal }` on `wasmImport`, `createSingleton`, `InstancePool` |
+- §2 only an ABSENT `.wit` is raw
+  - 1.1.2 did (measured): a `.wit` answering 500 → raw exports, silently
+  - 2.0.0 does: absent = ENOENT / HTTP 404 / 410 → raw; any other status, network error, time limit
+    or abort → throws, before the `.wasm` is fetched
+- §2 strict parsing
+  - 1.1.2 did (measured): **the parser never failed**: garbage → an empty world → an EMPTY typed
+    proxy; `func(a: s32 b: s32)` dropped `b`; `-> s99` / `u32` read as `s32`
+  - 2.0.0 does: the wasmtk subset (grammar in SPEC §2) or `invalid .wit <url>: <fault>`; a WIT
+    export the module lacks fails the load
+- §4 a callback for every WIT import
+  - 1.1.2 did (measured): `imports_50` with no callbacks loaded; `scale` / `combine` returned 0
+  - 2.0.0 does: refused at load, naming every missing one
+- §4 callback return values
+  - 1.1.2 did (measured): `undefined` / `null` → 0, `"12"` → 12, `2.9` → 2, `2 ** 31` → −2147483648,
+    `true` → 1, `async` → NaN / 0 (only `bigint` refused, by the engine)
+  - 2.0.0 does: the argument domains in reverse, `TypeError` naming callback, import, type and
+    value; void imports ignore it; a Promise is always refused; a `string`-result import is refused
+    at load (not implemented in this profile)
+- §4 typed-call arguments
+  - 1.1.2 did (measured): coerced: `add("x",1)` = 1, `add(2.7,1)` = 3, `add(1)` = 1, `greet(42)` =
+    "Hello, 42!"
+  - 2.0.0 does: arity and kinds checked, `TypeError`, no coercion (s32 integer in range, s64 bigint,
+    f32/f64 number, bool boolean, string string)
+- §11 time limit
+  - 1.1.2 did (measured): a server that never answered HUNG the load (a stalled `.wit` also kept the
+    `.wasm` from being requested)
+  - 2.0.0 does: 30 s per http(s) fetch, request to last byte; `{ timeoutMs, signal }` on
+    `wasmImport`, `createSingleton`, `InstancePool`
 
 Measured with a scratchpad probe (a local `node:http` server with 404 / 500 / stall routes and a
 request counter) on Bun 1.4.4 and Node 24, identical. The parser finding was BEYOND the letter's
@@ -85,15 +105,56 @@ Four ports wrote "readings for -js to accept or correct" into the workspace's `h
 (§ 4 "Typed-call arguments" and "Import wrapper", § 7, § 8, § 11) — no port's code was read or
 run for this, so each "accepted" accepts the READING as the port stated it:
 
-| port | reading | answer |
-| --- | --- | --- |
-| -dotnet (a), -zig (a) | "never coerced" is the EXACT type: an `int` is refused for `f64` and for `s64`; an `i64` is never sent for `s32` even when it fits | **Accepted — the letter.** § 4's Ports column: "the language's 32-bit integer", "the 64-bit integer", "the floating type" |
-| -go (a) | `s32` / `s64` take ANY Go integer kind, range-checked; `f32` / `f64` only floating kinds | **Open — the owner's ruling.** 🔁 Corrected 2026-11-27 (review finding R7, found 2026-11-13): this row first said "Accepted … range-checked integers (-go, -js) is the floor". That was wrong. The reference is EXACT-kind: `abi.js` takes only an integer `number` for `s32` and only a `bigint` for `s64` (`add(1n, 2)` on `math_50` throws a `TypeError`, run 2026-11-13), and § 4's Ports column says "the language's 32-bit integer" / "the 64-bit integer". So any-integer-kind is LOOSER than the letter and than -js. Either a SPEC clarification allows it, or -go narrows to the exact kind; -go changes nothing until ruled |
-| -dotnet (c), -go (d) | § 11.4 n/a: the loader reads local files only, so `Load` / `CreateSingleton` / `InstancePool` take no options | **Accepted**, with its basis completed 2026-11-27 (review finding R8): § 11 "applies to every http(s) fetch" and § 7.8 begins "If it fetches over http(s)", so the only options § 1 / § 11.4 define (`timeoutMs`, `signal`) have nothing to act on in a file-only loader. § 7.1's "same logical signature … `options?`" is not met to the letter; the owner may want that said in the same SPEC clarification. As -c |
-| -zig (b) | an untyped integer literal for an `s64` parameter goes as `s32` and is refused (write `@as(i64, 5)`); tested in -zig | **Accepted as a documented port limit**: a loud refusal naming the parameter and type, never a wrong value. ⚠️ It exposes a gap HERE: no fixture has an `s64` or `f32` PARAMETER, so § 8 cannot catch a port that narrows or widens one (open-work) |
-| -v (a) | § 8's string-result-import row can only report the missing callback (-c checks missing callbacks first and the V test passes none); it names `env-mul` before any `.wasm` is read | **Accepted**: the row requires the import named and the load failed before the `.wasm` is fetched, both met. Suggested, not required: pass callbacks in that test (`import_module_with`), so the string-result refusal itself is what fails |
-| -dotnet (b), -go (b) | a callback is checked by its STATIC signature at load; only an `object` / `any` result is checked by value when called. Refused earlier than § 4's "raised when WASM calls the import" | **Open — the owner's ruling.** It meets the rule's purpose (never coerced; the error names the callback, the import and the type) but not the sentence's timing. This session's recommendation: allow it as a clarification in the next SPEC patch (as § 11.1's allowance), no port changes. Until ruled, nothing to correct |
-| -zig (c) vs -v (b), -c | a void accessor on a non-void export: -zig's `call(void, …)` REFUSES it; -c's `uwl_call_void` and -v's `call_void` DISCARD the result | **Open — the owner's ruling.** § 4: an accessor "MUST also refuse a kind that does not match the export's WIT result, never return a zero or empty value" — by the letter -zig is right; by the purpose, discarding returns no wrong value (JS callers discard results freely). Two ports diverge under one sentence, so the sentence needs one more clause either way. Recommendation: say that discarding is allowed and refusing is allowed, in the same SPEC patch |
+- -dotnet (a), -zig (a)
+  - reading: "never coerced" is the EXACT type: an `int` is refused for `f64` and for `s64`; an
+    `i64` is never sent for `s32` even when it fits
+  - answer: **Accepted — the letter.** § 4's Ports column: "the language's 32-bit integer", "the
+    64-bit integer", "the floating type"
+- -go (a)
+  - reading: `s32` / `s64` take ANY Go integer kind, range-checked; `f32` / `f64` only floating
+    kinds
+  - answer: **Open — the owner's ruling.** 🔁 Corrected 2026-11-27 (review finding R7, found
+    2026-11-13): this row first said "Accepted … range-checked integers (-go, -js) is the floor".
+    That was wrong. The reference is EXACT-kind: `abi.js` takes only an integer `number` for `s32`
+    and only a `bigint` for `s64` (`add(1n, 2)` on `math_50` throws a `TypeError`, run 2026-11-13),
+    and § 4's Ports column says "the language's 32-bit integer" / "the 64-bit integer". So
+    any-integer-kind is LOOSER than the letter and than -js. Either a SPEC clarification allows it,
+    or -go narrows to the exact kind; -go changes nothing until ruled
+- -dotnet (c), -go (d)
+  - reading: § 11.4 n/a: the loader reads local files only, so `Load` / `CreateSingleton` /
+    `InstancePool` take no options
+  - answer: **Accepted**, with its basis completed 2026-11-27 (review finding R8): § 11 "applies to
+    every http(s) fetch" and § 7.8 begins "If it fetches over http(s)", so the only options § 1 / §
+    11.4 define (`timeoutMs`, `signal`) have nothing to act on in a file-only loader. § 7.1's "same
+    logical signature … `options?`" is not met to the letter; the owner may want that said in the
+    same SPEC clarification. As -c
+- -zig (b)
+  - reading: an untyped integer literal for an `s64` parameter goes as `s32` and is refused (write
+    `@as(i64, 5)`); tested in -zig
+  - answer: **Accepted as a documented port limit**: a loud refusal naming the parameter and type,
+    never a wrong value. ⚠️ It exposes a gap HERE: no fixture has an `s64` or `f32` PARAMETER, so §
+    8 cannot catch a port that narrows or widens one (open-work)
+- -v (a)
+  - reading: § 8's string-result-import row can only report the missing callback (-c checks missing
+    callbacks first and the V test passes none); it names `env-mul` before any `.wasm` is read
+  - answer: **Accepted**: the row requires the import named and the load failed before the `.wasm`
+    is fetched, both met. Suggested, not required: pass callbacks in that test
+    (`import_module_with`), so the string-result refusal itself is what fails
+- -dotnet (b), -go (b)
+  - reading: a callback is checked by its STATIC signature at load; only an `object` / `any` result
+    is checked by value when called. Refused earlier than § 4's "raised when WASM calls the import"
+  - answer: **Open — the owner's ruling.** It meets the rule's purpose (never coerced; the error
+    names the callback, the import and the type) but not the sentence's timing. This session's
+    recommendation: allow it as a clarification in the next SPEC patch (as § 11.1's allowance), no
+    port changes. Until ruled, nothing to correct
+- -zig (c) vs -v (b), -c
+  - reading: a void accessor on a non-void export: -zig's `call(void, …)` REFUSES it; -c's
+    `uwl_call_void` and -v's `call_void` DISCARD the result
+  - answer: **Open — the owner's ruling.** § 4: an accessor "MUST also refuse a kind that does not
+    match the export's WIT result, never return a zero or empty value" — by the letter -zig is
+    right; by the purpose, discarding returns no wrong value (JS callers discard results freely).
+    Two ports diverge under one sentence, so the sentence needs one more clause either way.
+    Recommendation: say that discarding is allowed and refusing is allowed, in the same SPEC patch
 
 -v (c) (the `uwl_str` leak does not apply to -v) and -dotnet's `HostFault` note need no answer.
 Nothing in SPEC.md was changed for this: the THREE open rows (-go (a), the static callback check,

@@ -5,14 +5,27 @@ gate"): "backward compatible" is a gate result, never a judgment made at bump ti
 
 ## What runs where
 
-| Piece | File | Runs in |
-| --- | --- | --- |
-| Rule 1, the SURFACE | `scripts/surface.ts` → `api-surface.json` (committed) | `bun run surface` writes it; `--check` in `bun run gate`, CI and publish |
-| Rule 2, the FLOOR | `scripts/compat.ts` `floorOf` | `bun run bump <level>` (refuses below it), `bun run compat` (report), `compat --release` on the candidate commit — in `bun run release` and in `publish.yml`'s `checks`, before CI tags it (blocking; since 2026-11-10, on the tag before) |
-| Rule 3, BEHAVIOUR | `scripts/compat.ts` `previousTests` | same places; required green for a patch or minor |
-| Rule 4, deprecate first | README `### ⚠️ Breaking Changes` table | by hand, when a deprecation lands |
-| Rule 5, re-baseline alone | CI `surface --check` | an intended surface change is its own commit, with the reason |
-| Self-test | `scripts/check-compat-gate.ts` (26 checks since 2026-10-13; a malformed version now throws) | `bun run compat:selftest`, CI |
+- Rule 1, the SURFACE
+  - File: `scripts/surface.ts` → `api-surface.json` (committed)
+  - Runs in: `bun run surface` writes it; `--check` in `bun run gate` (local; CI runs no gate since 2026-11-30)
+- Rule 2, the FLOOR
+  - File: `scripts/compat.ts` `floorOf`
+  - Runs in: `bun run bump <level>` (refuses below it), `bun run compat` (report), `compat
+    --release` on the candidate commit, in `bun run release` only (CI runs no gate since 2026-11-30),
+    before the push that CI tags (blocking)
+- Rule 3, BEHAVIOUR
+  - File: `scripts/compat.ts` `previousTests`
+  - Runs in: same places; required green for a patch or minor
+- Rule 4, deprecate first
+  - File: README `### ⚠️ Breaking Changes` table
+  - Runs in: by hand, when a deprecation lands
+- Rule 5, re-baseline alone
+  - File: `surface --check` in `bun run gate`
+  - Runs in: an intended surface change is its own commit, with the reason
+- Self-test
+  - File: `scripts/check-compat-gate.ts` (26 checks since 2026-10-13; a malformed version now
+    throws)
+  - Runs in: `bun run compat:selftest` (in `bun run release`)
 
 **The surface of this loader:** the manifest `exports` map; every top-level declaration of the
 `.d.ts` each export names through `@ts-self-types` (one key per symbol, one per class member,

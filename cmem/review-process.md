@@ -1,6 +1,6 @@
 # review-process.md: this repo's slots in the review standard
 
-Last verified: 2026-11-24. The standard is the workspace's, `../../workspace/cmem/review-process.md`
+Last verified: 2026-11-30. The standard is the workspace's, `../../workspace/cmem/review-process.md`
 (final, 2026-11-17, letter H37): read it for the classes, their item lists, the boundary rules, the
 loop and the severity floors. This file holds only what is this repo's (standard § 12). The process
 this repo ran before it, with its findings ledger as it stood on 2026-11-13:
@@ -34,19 +34,18 @@ The repo holds no client data. Reviewers reproduce on `tests/` fixtures or on in
 
 ## Slot: reference results (a change is a finding until explained)
 
-Each is a command; the number is re-derived on the day it is quoted (measured 2026-11-24, win-x64).
+Each is a command; the number is re-derived on the day it is quoted (measured 2026-11-30, win-x64).
 
 - `bun run gate`: green; **73 tests** in `tests/loader.test.js` on Bun (JavaScriptCore).
 - The same 73 on V8: `bun run lts` (Node 22, 24, 26) and `bun run test:deno`.
 - `bun run fixtures`: **12 fixtures match the stamp**. A review never changes them ([fixtures.md](fixtures.md)).
 - `bun run surface --check` and `bun run compat`: the API surface and the floor since the last tag.
-- `bun run npm:prove`: the tarball built, packed, installed and run (12 files); `bun run publish:dry`.
+- `bun run npm:prove`: the tarball built, packed, installed and run (14 files); `bun run publish:dry`.
 - By hand, not a gate: the browser run, 58 of the 73 ([open-work.md](open-work.md)).
 
 ## Slot: support matrix and platform notes
 
-Not written yet: `cmem/platforms.md` is letter H37 (g) and H39, open ([open-work.md](open-work.md)).
-What is tested today: win-x64 (the dev machine) on Bun, Node and Deno; linux-x64 by CI's runs.
+[platforms.md](platforms.md): the matrix, the engines, the host module and its self-check.
 
 ## Slot: where the licence inventory and notices live
 
@@ -66,15 +65,24 @@ What is tested today: win-x64 (the dev machine) on Bun, Node and Deno; linux-x64
   empty `environ` and `args`, host time and host randomness.
 - No cache and no temp file at run time. The scripts write only the gitignored `dist/`, `.npm-src/`,
   `.compat/` and `.test-tmp/`.
+- **`host.js --self-check`**, only when a user runs it: one small file in the system temp folder,
+  read back and removed; its report prints no path. No network request.
 
 ## Slot: gate scripts (run locally; not reviews)
 
-`bun run gate` (`check`, `lint`, `manifest`, `surface --check`, `fixtures`, `browser`, `test`), then
-`compat:selftest`, `release:selftest`, `reviews:selftest`, `compat`, `npm:prove`, `publish:dry`, `lts`,
-`test:deno`. Missing gates, named: a privacy and credential scan script, a vulnerability check
-(`bun audit` is run by hand), a licence inventory against an allowlist, a memory size check.
-Still to change for H37 (d) and (e): `scripts/release-record.ts` is the previous standard's record
-check, and `ci.yml` / `publish.yml` still run tests ([open-work.md](open-work.md)).
+`bun run release` runs them all before it pushes ([release.md](release.md) step 4):
+
+- `review:gate` (`scripts/review-gate.ts`): the `Review complete:` record covers the candidate.
+- `privacy` (`scripts/check-privacy.ts`): no private file tracked (this file's issues file,
+  `cmem/local/`, `.claude/`, `CLAUDE.md`), no machine path, credential shape or personal address
+  in any tracked file, nor in the commit messages since the last tag.
+- `gate`: `check`, `lint`, `manifest`, `surface --check`, `fixtures`, `host`, `browser`, `test`.
+- `gates:selftest`, `compat:selftest`, `release:selftest`: each gate shown able to fail.
+- `compat --release`, `npm:prove`, the npm digest check, `publish:dry`, `cmem`, `lts`, `test:deno`.
+
+Missing gates, named: a vulnerability check (`bun audit` is run by hand) and a licence inventory
+against an allowlist. Review tooling (these scripts, `cmem/`) is outside release reviews
+(standard § 10).
 
 ## Slot: items that do not apply here, and why
 

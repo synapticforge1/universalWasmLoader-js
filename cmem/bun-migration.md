@@ -7,16 +7,43 @@ JSR stays the source of the package.** The cross-package guide is binaryang's
 
 ## What changed (branch `bun-migration`)
 
-| Area | Before | After |
-| --- | --- | --- |
-| Manifest | `deno.json` (name, version, exports, publish, tasks) | **`jsr.json`** is the one manifest; `deno.json` deleted (F1 — so `deno publish` finds `jsr.json` with no `--config`) |
-| Tasks | `deno task …` | `package.json` scripts run by `bun run …` (`test`, `test:node`, `test:deno`, `check`, `manifest`, `browser`, `lts`, `lint`, `gate`, `bump`, `release`, `publish:dry`) |
-| Dev deps | none | `typescript` 7.0.2, `@types/node` ~22.18.0 (the Node floor), `@std/assert` via `npm:@jsr/std__assert` + `.npmrc` (🔁 both removed 2026-10-21, owner: no `@std` that may disappear with Deno; the tests use `node:assert`); `bun.lock` committed |
-| Type check | `deno publish`'s own check | `tsc -p tsconfig.json` over the published `.d.ts` + `scripts/`; `types: ["node"]` so a `Bun.*` API fails it |
-| Tests | `tests/run_tests.js`, a plain script, 26 assertions | `tests/loader.test.js` on `node:test` + `@std/assert` (`node:assert` since 2026-10-21): the same 26 assertions as **24 tests** (two pairs are one sequence each). Runs unchanged under `bun test`, `node --test`, `deno test` |
-| Scripts | `Deno.*` | `node:` builtins only (run on Bun, Node, Deno). `sync-version.ts` (a no-op) deleted — one manifest, nothing to sync |
-| CI | publish job only, `deno lint` | `ci.yml`: gates (tsc, manifest, browser, Bun tests, deno lint — 🔁 Biome since 2026-10-13, publish dry run) + runtimes matrix (Node 22.18 floor, 22, 24, Bun 1.4.3, Deno 2.x). `publish.yml`: Bun gate first, then `deno publish` DIRECTLY (F2), then the `rekorLogId` provenance check |
-| CI form | `run:` steps only | **still `run:` steps only** — the old owner's Actions policy (`synapticforge1`: "the same policy as before", owner 2026-10-21; see [overview.md](overview.md)); Bun via `bun.sh/install`, Node via the fnm install script, Deno via `deno.land/install.sh` |
+- Manifest
+  - Before: `deno.json` (name, version, exports, publish, tasks)
+  - After: **`jsr.json`** is the one manifest; `deno.json` deleted (F1 — so `deno publish` finds
+    `jsr.json` with no `--config`)
+- Tasks
+  - Before: `deno task …`
+  - After: `package.json` scripts run by `bun run …` (`test`, `test:node`, `test:deno`, `check`,
+    `manifest`, `browser`, `lts`, `lint`, `gate`, `bump`, `release`, `publish:dry`)
+- Dev deps
+  - Before: none
+  - After: `typescript` 7.0.2, `@types/node` ~22.18.0 (the Node floor), `@std/assert` via
+    `npm:@jsr/std__assert` + `.npmrc` (🔁 both removed 2026-10-21, owner: no `@std` that may
+    disappear with Deno; the tests use `node:assert`); `bun.lock` committed
+- Type check
+  - Before: `deno publish`'s own check
+  - After: `tsc -p tsconfig.json` over the published `.d.ts` + `scripts/`; `types: ["node"]` so a
+    `Bun.*` API fails it
+- Tests
+  - Before: `tests/run_tests.js`, a plain script, 26 assertions
+  - After: `tests/loader.test.js` on `node:test` + `@std/assert` (`node:assert` since 2026-10-21):
+    the same 26 assertions as **24 tests** (two pairs are one sequence each). Runs unchanged under
+    `bun test`, `node --test`, `deno test`
+- Scripts
+  - Before: `Deno.*`
+  - After: `node:` builtins only (run on Bun, Node, Deno). `sync-version.ts` (a no-op) deleted — one
+    manifest, nothing to sync
+- CI
+  - Before: publish job only, `deno lint`
+  - After: `ci.yml`: gates (tsc, manifest, browser, Bun tests, deno lint — 🔁 Biome since
+    2026-10-13, publish dry run) + runtimes matrix (Node 22.18 floor, 22, 24, Bun 1.4.3, Deno 2.x).
+    `publish.yml`: Bun gate first, then `deno publish` DIRECTLY (F2), then the `rekorLogId`
+    provenance check
+- CI form
+  - Before: `run:` steps only
+  - After: **still `run:` steps only** — the old owner's Actions policy (`synapticforge1`: "the same
+    policy as before", owner 2026-10-21; see [overview.md](overview.md)); Bun via `bun.sh/install`,
+    Node via the fnm install script, Deno via `deno.land/install.sh`
 
 ## A real bug the migration surfaced: the loader never worked on Node with local files
 

@@ -1,55 +1,22 @@
-# cmem — Portable Project Memory for universal-wasm-loader
+# INDEX: universal-wasm-loader
 
-This folder is the **authoritative, portable project memory** for `universal-wasm-loader`. It lives
-inside the project tree, so it travels with the repo and is committed to git (unlike a machine-local
-`CLAUDE.md`). Keep files small and single-topic — one focused topic file per domain.
+Read STATE.md first. Open another file only when the task matches its line.
 
-## Policy
-
-- **`cmem/` is the single home for ALL project memory.** When the owner (or anyone) says "**update
-  the project memory**," update the matching `cmem/` topic file with the latest decisions, found
-  bugs, design changes, and current state — then add/refresh its one-line pointer in the table below.
-  Convert relative dates to absolute; update existing entries rather than duplicating.
-- **`README.md` and `SPEC.md` are NOT project memory.** They are the public, user-facing docs (how to
-  use the loader; the cross-language conformance spec). Keep internal decision logs / bug
-  post-mortems out of them — those live here in `cmem/`.
-
-### The "update the project memory" trigger (binding on every agent)
-
-When the owner says **"update the project memory"** (or any clear synonym — "update memory", "record
-this", "remember this for the project"), the required action is BOTH of:
-
-1. **Revise all relevant `cmem/` files** — fold the latest decisions, found bugs, design changes, and
-   current state into the matching topic file(s); refresh the one-line pointer in the Files table;
-   convert relative dates to absolute; update existing entries instead of duplicating.
-2. **Sync `README.md` / `SPEC.md` where, and only where, the change is user-relevant** — i.e. update
-   the user-facing API surface, usage, the conformance spec, and status so they *match* the new
-   reality. Do NOT copy internal decision logs / bug post-mortems into them.
-
-### The "look for code issues" trigger (binding on every agent)
-
-When the owner says **"look for code issues"** (or a clear synonym — "code audit", "audit the code",
-"hunt for bugs"), perform a **comprehensive audit** across both tested AND untested paths for:
-(1) workarounds / temporary hacks (still-needed vs. stale); (2) dead code (unused exports/helpers,
-duplicates); (3) bugs (wrong ABI marshalling, off-by-one pointer/length math, endianness, missing
-`cabi_post` calls, fall-back paths that mask errors); and (4) silent fall-throughs (returning a
-default instead of erroring). Report `file:line` + severity, fix the safe/clear ones, and keep the
-reference test suite green (`bun run gate`, plus `bun run test:node` / `test:deno`).
-
-## Files
-
-| File | What it holds |
-| --- | --- |
-| [open-work.md](open-work.md) | **Start here for what is left** (re-derived 2026-11-07): the open items, hand-overs, one line per item closed recently |
-| [release.md](release.md) | 🔒 How a release runs (the owner's order, 2026-11-10: CI checks → CI tags → the page → JSR ∥ npm; slots U1–U12 with this repo's commands and what is still to measure) and the **Release History**, newest first, a summary per version |
-| [spec-4.0.0.md](spec-4.0.0.md) | 2.0.0 / SPEC 4.0.0 (2026-11-07): what it refuses that 3.0.0 accepted, measured before; the owner's decisions (H29); the 1.1.2 HTTP-error lead-in; commits, proof, edges left; the ports' readings answered (2026-11-13, corrected 2026-11-27: four accepted, three for the owner) |
-| [npm.md](npm.md) | npm beside JSR (2026-10-21): `@synapticforge1/universal-wasm-loader`, the build and tarball proof, the one-run publish job (reworked 2026-11-09, see overview), every release read back (1.1.2, 2.0.0), the recipe for a new package |
-| [review-process.md](review-process.md) | 🔒 This repo's slots in the FINAL review standard (letter H37; rewritten 2026-11-24): the issues file and the review record, private-data paths, reference results, licences, outputs that carry user facts, gate scripts, items that do not apply. Open findings are in the git-ignored `review-issues.md`; the previous standard's file and ledger are in [archive/](archive/review-process-2026-11-13.md) |
-| [linting.md](linting.md) | `tsc` (`checkJs` + lint-like flags) and Biome 2.5.15: config, the deno-lint rule map, the `biome migrate` trap, what `checkJs` caught |
-| [best-practices.md](best-practices.md) | METHOD rules: this repo's own (§ L) + the workspace's 28 ★ convergent rules, copied verbatim, stamped 2026-10-26 |
-| [working-rules.md](working-rules.md) | The checklist: git, the gate (= CI's steps), the tooling hard rules in their Bun form (9: no `gh`; 10: publishing jobs run only pinned tools), boundaries, the privacy rule, the owner's commands ("commit" / "push" / "release"; the seven review words of the final standard, 2026-11-24), the scratch rule (12) |
-| [design-decisions.md](design-decisions.md) | 🔒 Invariants kept in full: the six design principles, the architectural decisions, the load path (with SPEC 4.0.0's refusals), WIT name conventions |
-| [fixtures.md](fixtures.md) | The reference fixture set (H7/S4): the stamp, regenerate/verify, the 2026-10-12 wasmtk comparison, the per-port hand-over |
-| [compat-gate.md](compat-gate.md) | The compatibility gate (H6): surface snapshot, floor, previous-tag tests, where each runs, the inversion record |
-| [overview.md](overview.md) | Where it lives (GitHub `synapticforge1/universalWasmLoader-js`, JSR `@jrmarcum/universal-wasm-loader`, npm `@synapticforge1/universal-wasm-loader`), what this loader is, the API surface, ABI it implements, conformance/SPEC status (4.0.1, shipped in 2.0.3), test suite (73; the runtime and browser matrix), and the release flow (since 2026-11-10 a push of `main` starts it: checks → CI tag → page → JSR ∥ npm; the job graph's history; the `run:`-only rule; releases themselves: release.md) |
-| [bun-migration.md](bun-migration.md) | 2026-10-12 move off Deno to Bun (+ Node): `jsr.json` manifest, `bun run` scripts, `node:test` suite, CI matrix, the Node `file:` URL bug it surfaced, open items |
+- [working-rules.md](working-rules.md): before the first commit or command; the owner's words and triggers
+- [open-work.md](open-work.md): when choosing the next item or picking one up
+- [design-decisions.md](design-decisions.md): when a change touches a recorded decision or the load path
+- [overview.md](overview.md): when working in the loader, its API or ABI; where it is published
+- [spec-4.0.0.md](spec-4.0.0.md): when a question is about SPEC.md, a refusal, or a port's reading of it
+- [fixtures.md](fixtures.md): before touching `tests/` or the fixtures stamp the nine ports copy
+- [compat-gate.md](compat-gate.md): when changing the public surface or `bun run bump`
+- [release.md](release.md): only when releasing; the Release History
+- [npm.md](npm.md): when the npm package, its build or its publish job is the subject
+- [review-process.md](review-process.md): only during a review; this repo's slots in the standard
+- [platforms.md](platforms.md): when a task touches a platform, an engine or `host.js`
+- [linting.md](linting.md): when `tsc` or Biome reports something, or a lint rule is in question
+- [bun-migration.md](bun-migration.md): when a Deno-era leftover or the Bun toolchain is in question
+- [best-practices.md](best-practices.md): this repo's own method rules (§ L)
+- [best-practices-shared.md](best-practices-shared.md): the workspace's ★ rules, a stamped copy; never edited here
+- `review-issues.md`: open review findings and the review record; git-ignored, never given whole to a reviewer
+- [archive/](archive/): do not read unless the owner asks about past work
+- `local/`: machine facts; never given to a reviewer

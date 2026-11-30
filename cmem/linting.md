@@ -40,14 +40,30 @@ Biome upgrade or config migration.
 
 ### deno lint's 87 recommended rules, mapped (verified with `biome explain`, 2026-10-13)
 
-| result | count | rules |
-| --- | --- | --- |
-| in Biome's recommended preset | 56 | every name exists; e.g. `no-unused-vars` → `noUnusedVariables`, `prefer-const` → `useConst`, `no-cond-assign` → `noAssignInExpressions` |
-| Biome has it but OFF by default → **enabled in `biome.json`** | 5 | `no-empty` → `noEmptyBlockStatements`, `no-var` → `noVar`, `require-await` → `useAwait`, `no-namespace` → `noNamespace`, `prefer-as-const` → `useAsConstAssertion` (inverted on a probe: each fires) |
-| JSX only (no JSX here) | 11 | `jsx-*` |
-| about deno-lint ignore comments | 3 | `ban-unknown-rule-code`, `ban-untagged-ignore`, `ban-unused-ignore` (Biome reports unused suppressions itself) |
-| Deno-only, or already a syntax error in a module | 10 | `no-sloppy-imports`, `no-unversioned-import`, `no-window`, `no-window-prefix`, `no-deprecated-deno-api`, `no-import-assertions`, `no-invalid-triple-slash-reference`, `no-await-in-sync-fn`, `no-delete-var`, `no-octal` |
-| **DROPPED** (no counterpart found) | 2 | `no-empty-enum` (no enums here), `no-invalid-regexp` (covered by `tsc` for checked files) |
+- in Biome's recommended preset
+  - count: 56
+  - rules: every name exists; e.g. `no-unused-vars` → `noUnusedVariables`, `prefer-const` →
+    `useConst`, `no-cond-assign` → `noAssignInExpressions`
+- Biome has it but OFF by default → **enabled in `biome.json`**
+  - count: 5
+  - rules: `no-empty` → `noEmptyBlockStatements`, `no-var` → `noVar`, `require-await` → `useAwait`,
+    `no-namespace` → `noNamespace`, `prefer-as-const` → `useAsConstAssertion` (inverted on a probe:
+    each fires)
+- JSX only (no JSX here)
+  - count: 11
+  - rules: `jsx-*`
+- about deno-lint ignore comments
+  - count: 3
+  - rules: `ban-unknown-rule-code`, `ban-untagged-ignore`, `ban-unused-ignore` (Biome reports unused
+    suppressions itself)
+- Deno-only, or already a syntax error in a module
+  - count: 10
+  - rules: `no-sloppy-imports`, `no-unversioned-import`, `no-window`, `no-window-prefix`,
+    `no-deprecated-deno-api`, `no-import-assertions`, `no-invalid-triple-slash-reference`,
+    `no-await-in-sync-fn`, `no-delete-var`, `no-octal`
+- **DROPPED** (no counterpart found)
+  - count: 2
+  - rules: `no-empty-enum` (no enums here), `no-invalid-regexp` (covered by `tsc` for checked files)
 
 The `no-sloppy-imports` mystery of the Bun migration ends with `deno lint`: Deno now runs only
 `deno publish` and the Deno test leg.
