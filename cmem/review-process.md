@@ -36,8 +36,8 @@ The repo holds no client data. Reviewers reproduce on `tests/` fixtures or on in
 
 Each is a command; the number is re-derived on the day it is quoted (measured 2026-11-30, win-x64).
 
-- `bun run gate`: green; **115 tests** in `tests/loader.test.js` on Bun (JavaScriptCore).
-- The same 115 on V8: `bun run lts` (Node 22, 24, 26) and `bun run test:deno`.
+- `bun run gate`: green; **151 tests** in `tests/loader.test.js` on Bun (JavaScriptCore).
+- The same 151 on V8: `bun run lts` (Node 22, 24, 26) and `bun run test:deno`.
 - `bun run fixtures`: **12 fixtures match the stamp**. A review never changes them ([fixtures.md](fixtures.md)).
 - `bun run surface --check` and `bun run compat`: the API surface and the floor since the last tag.
 - `bun run npm:prove`: the tarball built, packed, installed and run (14 files); `bun run publish:dry`.

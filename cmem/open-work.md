@@ -5,10 +5,11 @@ Last verified: 2026-11-30. Open items only; details live in the linked files. Cl
 
 ## Open
 
-- **OW1. The first review under the final standard is COMPLETE** (2026-11-30, `4bb077f`: five
-  classes, then five re-reviews, the last empty in every class). Its fixes are on the LOCAL branch
+- **OW1. The first review under the final standard is COMPLETE at `0e0402f`** (2026-12-01: five
+  classes, re-reviews until one was empty in every class; then SPEC 4.1.0's size limit and every
+  below-floor note, re-reviewed the same way). Its commits are on the LOCAL branch
   `review-2026-11-30`, not on GitHub: they reach `main` on the owner's "merge to main". Any change
-  to a shipped file after `4bb077f` needs a review again ([review-process.md](review-process.md)).
+  to a shipped file after `0e0402f` needs a review again ([review-process.md](review-process.md)).
 - **OW2. The changed `publish.yml` has not run a RELEASE on GitHub.** Its not-a-release path ran
   green on 2026-11-30 (run 46467949843 on `f677728`: the version job passed, the other four were
   skipped). The release path was only rehearsed locally ([release.md](release.md)); its first real

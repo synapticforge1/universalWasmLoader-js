@@ -1,6 +1,6 @@
 # STATE: universalWasmLoader-js
 
-Updated: 2026-11-30, at the end of the session
+Updated: 2026-12-01, the review complete
 
 ## Version
 - Released: 2.0.3 on 2026-11-10 (SPEC 4.0.1), on JSR and npm, the same bytes, both with provenance
@@ -17,16 +17,16 @@ Updated: 2026-11-30, at the end of the session
 
 ## Review
 - Run for: the next release (none scheduled)
-- Position: COMPLETE on 2026-11-30 at `4bb077f` (five classes, five re-reviews, the fifth empty
-  in every class). The fixes are five commits on the local review branch, not pushed, not merged.
-- Open issues: none accepted and unfixed. For the owner: R34, R36's SPEC sentence, R46, R48.
-- Platforms passed: win-x64 (every gate; 115 tests on Bun, Node 22 / 24 / 26, Deno) and linux-x64
-  (Ubuntu under WSL, Bun), 2026-11-30
+- Position: COMPLETE on 2026-12-01 at `0e0402f`: the five classes, SPEC 4.1.0's size limit and
+  every below-floor note (R67–R81), each change re-reviewed by new agents until a round was empty
+  in every class. The review gate passes HEAD. Local branch only: not pushed, not merged.
+- Open issues: none accepted and unfixed. For the owner: the size limit's default and version.
+- Platforms passed at `0e0402f`, 2026-12-01: win-x64 (every gate of `release`; 151 tests on Bun,
+  Node 22 / 24 / 26, Deno) and linux-x64 (Ubuntu under WSL, Bun).
 
 ## Next
-1. The owner's "merge to main" for the review branch (open-work.md OW1).
-2. Then a release: the first real run of the publish-only workflow (OW2).
-3. macOS: `host.js --self-check` and the suite in a test clone (OW11).
+1. The owner's "merge to main" for the review branch (open-work.md OW1); then a release (OW2).
+2. macOS: `host.js --self-check` and the suite in a test clone (OW11).
 
 ## Waiting on owner
 - "merge to main" for `review-2026-11-30`; the size limit's default and version, if not as chosen
