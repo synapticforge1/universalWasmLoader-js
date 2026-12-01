@@ -944,7 +944,9 @@ describe("SPEC §4 — string types need the module's memory and allocator", () 
 });
 
 describe("the WIT parser stays linear", () => {
-  it("parse time grows with the statements, not their square; a duplicate among them is still refused", () => {
+  // Its own time limit: about 0.5 s idle, but with every core busy Bun's default 5 s per-test
+  // limit failed a correct parser 2 to 3 times in 15 to 20 runs, before any assertion ran.
+  it("parse time grows with the statements, not their square; a duplicate among them is still refused", { timeout: 30_000 }, () => {
     // Four times the statements take about four times as long when parsing is linear, sixteen
     // times as long when it is quadratic (the old duplicate check: 100,000 statements, 37 s).
     // It fails only when BOTH hold: the time grew like a square AND the large parse took over a
