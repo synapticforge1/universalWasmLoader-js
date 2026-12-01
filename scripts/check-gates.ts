@@ -13,15 +13,17 @@
  * turn it red or point it at the real repository (review of 2026-11-13, retest 5).
  */
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { codeOnly, HOST, check as hostCheck, violations } from "./check-host.ts";
+import { type Inventory, installedLicence, check as licenceCheck, lockedPackages } from "./check-licences.ts";
 import { findLeaks, mask, parseArgs, privateFilesTracked, textOf } from "./check-privacy.ts";
 import { sameProgram } from "./is-entry.ts";
 import { distDigest, driftFromGit, mismatch, recordedDigest, writeDigest } from "./npm/digest.ts";
+import { install } from "./regen-fixtures.ts";
 import { check, foreignGitVars, gitEnv, ISSUES_FILE, reviewedCommit, unreviewedFiles } from "./review-gate.ts";
 
 // Before any git call: with GIT_DIR or its like set (a git hook sets them) this self-test's own
@@ -193,6 +195,64 @@ test("privacy: arguments", () => {
   return threw === 3 && parseArgs(["--commits", "v1..HEAD"]).commits === "v1..HEAD" && parseArgs([]).commits === undefined;
 });
 
+// ── check-licences.ts ────────────────────────────────────────────────────────────────────────
+const inv = (packages: Record<string, string>): Inventory => ({ allow: ["MIT", "Apache-2.0"], packages, shipped: "", nonCode: {} });
+const licences = (i: Inventory, locked: string[], installed: Record<string, string>, manifest: Record<string, unknown> = {}) =>
+  licenceCheck(i, locked, (n) => installed[n] ?? null, manifest);
+test("licences: every locked package recorded, allowed and as installed → no problem; uninstalled ones are named unread", () => {
+  const r = licences(inv({ a: "MIT", b: "Apache-2.0", "b-linux": "Apache-2.0" }), ["a", "b", "b-linux"], { a: "MIT", b: "Apache-2.0" });
+  return r.problems.length === 0 && r.unread.join() === "b-linux";
+});
+test("licences: a new dependency is a problem naming it", () =>
+  /^c is in bun\.lock and not in licences\.json/.test(licences(inv({ a: "MIT" }), ["a", "c"], { a: "MIT", c: "MIT" }).problems[0] ?? ""));
+test("licences: a licence that changed with a version bump is a problem", () =>
+  /a: the installed package says "GPL-3\.0", licences\.json says "MIT"/.test(licences(inv({ a: "MIT" }), ["a"], { a: "GPL-3.0" }).problems[0] ?? ""));
+test("licences: a recorded licence outside the allowed list is a problem, installed or not", () =>
+  licences(inv({ a: "GPL-3.0", b: "GPL-3.0" }), ["a", "b"], { a: "GPL-3.0" }).problems.filter((p) => /is not in the allowed list/.test(p)).length === 2);
+test("licences: an entry the lockfile no longer has is a problem", () =>
+  /^gone is in licences\.json and no longer in bun\.lock/.test(licences(inv({ a: "MIT", gone: "MIT" }), ["a"], { a: "MIT" }).problems[0] ?? ""));
+test("licences: a published manifest with a dependency is a problem", () =>
+  /published manifest has "dependencies"/.test(licences(inv({ a: "MIT" }), ["a"], { a: "MIT" }, { dependencies: { x: "1" } }).problems[0] ?? ""));
+test("licences: nothing installed at all is a problem, not a pass", () =>
+  licences(inv({ a: "MIT" }), ["a"], {}).problems.some((p) => /no package is installed/.test(p)));
+test("licences: the lockfile's package names are read, scoped ones included; an empty reading throws", () => {
+  const lock = '{\n  "workspaces": { "": { "devDependencies": { "x": "1" } } },\n  "packages": {\n    "x": ["x@1.0.0", "", {}, "sha512-a"],\n\n    "@s/y-z": ["@s/y-z@2.0.0", "", {}, "sha512-b"],\n  }\n}\n';
+  let threw = false;
+  try {
+    lockedPackages('{ "packages": {\n  }\n}');
+  } catch {
+    threw = true;
+  }
+  return lockedPackages(lock).join() === "@s/y-z,x" && threw;
+});
+test("licences: this repository's own inventory passes", () => {
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const inventory = JSON.parse(readFileSync(join(root, "licences.json"), "utf8")) as Inventory;
+  const locked = lockedPackages(readFileSync(join(root, "bun.lock"), "utf8"));
+  const r = licenceCheck(inventory, locked, (n) => installedLicence(root, n), {});
+  return r.problems.length === 0 && locked.length - r.unread.length >= 4;
+});
+
+// ── host.js --self-check runs only as host.js ────────────────────────────────────────────────
+{
+  const run = (file: string, ...args: string[]) =>
+    spawnSync(process.execPath, [...("deno" in process.versions ? ["run", "-A"] : []), file, ...args], { encoding: "utf8", timeout: 60_000 });
+  const hostFile = fileURLToPath(new URL("../host.js", import.meta.url));
+  const asHost = run(hostFile, "--self-check");
+  test("host.js --self-check: runs, every line ok, exit 0", () =>
+    asHost.status === 0 && asHost.stdout.includes("host self-check: passed") && !/^FAIL/m.test(asHost.stdout));
+  // A bundler inlines host.js into an application's one entry file: the same code under another
+  // name, run with the application's own --self-check flag, must NOT run this check or exit.
+  const dir = scratch();
+  const bundled = join(dir, "bundle.mjs");
+  writeFileSync(bundled, `${readFileSync(hostFile, "utf8")}\nconsole.log("the application ran");\n`);
+  const asBundle = run(bundled, "--self-check");
+  test("host.js inlined into another entry file: its --self-check is the application's, not ours", () =>
+    asBundle.status === 0 && asBundle.stdout.trim() === "the application ran");
+  const noFlag = run(hostFile);
+  test("host.js run without the flag does nothing", () => noFlag.status === 0 && noFlag.stdout === "");
+}
+
 // ── review-gate.ts on a repository; then its callers as processes ────────────────────────────
 try {
   const work = scratch();
@@ -351,6 +411,67 @@ try {
   writeFileSync(issues, `Review complete: ${licensed}\n`);
   const ok = runtime(join(work, "scripts", "review-gate.ts"), []);
   test("review-gate as a process: exit 0 and the ✓ line", () => ok.status === 0 && ok.stdout.includes("✓ review gate: HEAD is covered"));
+
+  // ── regen-fixtures.ts: the copy into tests/ ────────────────────────────────────────────────
+  const built = scratch();
+  const kept = scratch();
+  const listing = () => readdirSync(kept).sort().map((f) => `${f}=${readFileSync(join(kept, f), "utf8")}`).join(" ");
+  writeFileSync(join(kept, "a.wasm"), "old");
+  writeFileSync(join(kept, "a.wit"), "old");
+  writeFileSync(join(built, "a.wasm"), "new");
+  test("fixtures: a build that left one output out copies nothing, and names it", () => {
+    let said = "";
+    try {
+      install(built, kept, ["a.wasm", "a.wit"]);
+    } catch (e) {
+      said = (e as Error).message;
+    }
+    return said === "the build left no a.wit: nothing was copied" && listing() === "a.wasm=old a.wit=old";
+  });
+  writeFileSync(join(built, "a.wit"), "");
+  test("fixtures: an EMPTY output is a missing one", () => {
+    let threw = false;
+    try {
+      install(built, kept, ["a.wasm", "a.wit"]);
+    } catch {
+      threw = true;
+    }
+    return threw && listing() === "a.wasm=old a.wit=old";
+  });
+  writeFileSync(join(built, "a.wit"), "new");
+  test("fixtures: a whole build replaces every file and leaves no temporary name behind", () => {
+    install(built, kept, ["a.wasm", "a.wit"]);
+    return listing() === "a.wasm=new a.wit=new";
+  });
+  // A failure after the first file was replaced (in real use: a target held open by another
+  // program). Made here by taking the second target's `.old` name with a non-empty folder, so
+  // moving that target aside fails on every platform.
+  writeFileSync(join(built, "a.wasm"), "newer");
+  writeFileSync(join(built, "a.wit"), "newer");
+  mkdirSync(join(kept, "a.wit.old"));
+  writeFileSync(join(kept, "a.wit.old", "held"), "x");
+  test("fixtures: a failure at the SECOND rename puts the first file back and leaves no copy", () => {
+    let said = "";
+    try {
+      install(built, kept, ["a.wasm", "a.wit"]);
+    } catch (e) {
+      said = (e as Error).message;
+    }
+    const files = readdirSync(kept).sort().join(" ");
+    const same = readFileSync(join(kept, "a.wasm"), "utf8") === "new" && readFileSync(join(kept, "a.wit"), "utf8") === "new";
+    return /^the fixtures could not be replaced \(.+\); every file was put back as it was$/.test(said) && same && files === "a.wasm a.wit a.wit.old";
+  });
+  writeFileSync(join(built, "0new.wasm"), "newer");
+  test("fixtures: a file that was NOT there before is taken away again when a later one fails", () => {
+    let threw = false;
+    try {
+      install(built, kept, ["0new.wasm", "a.wasm", "a.wit"]);
+    } catch {
+      threw = true;
+    }
+    const same = readFileSync(join(kept, "a.wasm"), "utf8") === "new" && readFileSync(join(kept, "a.wit"), "utf8") === "new";
+    return threw && same && readdirSync(kept).sort().join(" ") === "a.wasm a.wit a.wit.old";
+  });
 } finally {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
 }

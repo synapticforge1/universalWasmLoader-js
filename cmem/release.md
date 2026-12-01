@@ -26,7 +26,7 @@ on GitHub by 2.0.3: [archive/release-process-to-2026-11-30.md](archive/release-p
    - the review gate again; a clean tree; on `main`, HEAD = `origin/main` + exactly the bump commit
      (`jsr.json` and `npm-dist.sha256`, nothing else);
    - the tag absent here and on `origin`; JSR answers 404; npm's `time` never had the version;
-   - EVERY gate, locally: `privacy` (the tree and the commit messages since the last tag), `gate`,
+   - EVERY gate, locally: `privacy` (the tree and the commit messages since the last tag), `licences`, `gate`, the host self-check,
      `gates:selftest`, `compat:selftest`, `release:selftest`, `compat --release`, `npm:prove`, the
      npm digest check (`dist/` = `npm-dist.sha256`), `publish:dry`, `cmem`, `lts`, `test:deno`;
    - then `git push origin main` ONLY, read back with `ls-remote`. No tag is ever made here.

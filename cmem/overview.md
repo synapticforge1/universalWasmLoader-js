@@ -70,7 +70,9 @@ replaced the old caller-allocated out-parameter convention. The change lives in 
 
 ## Conformance / SPEC
 
-`SPEC.md` is the cross-language contract; currently **v4.0.1** (2026-11-09; shipped in 2.0.3,
+`SPEC.md` is the cross-language contract; currently **v4.1.0** (2026-11-30, NOT released: §11.5,
+a size limit on fetched bodies, `options.maxBytes`, default 256 MiB, and a fixed 1 MiB for the
+`.wit`; owner: "add the spec 11 limit"). Released is **v4.0.1** (2026-11-09; shipped in 2.0.3,
 2026-11-10). 4.0.1 is a clarification: §11.1's port allowance for a
 zero-value options type, the owner's "adjust for go" ruling (ledger C35; [spec-4.0.0.md](spec-4.0.0.md)
 § Port allowances). 4.0.0 (2026-11-07, owner's decisions on workspace letter H29: absent-vs-failed
@@ -85,8 +87,8 @@ change above (breaking vs. 2.x). The nine ports re-align to 4.0.0 (ledger row C2
 (`math_50` / `booleans_50` / `strings_50` / `imports_50` / `wasi_io_50`, plus the hand-written
 `init_check`) and the lifecycle scenarios (`createSingleton`, `InstancePool`).
 
-**Current (2026-11-30): 73 tests, 73/73 on Bun 1.4.5, Node 22, 24 and 26 (`bun run lts`:
-3 LTS lines), Deno 2.9.8; on Ubuntu 26.04.1 under WSL, Bun 1.4.4, 73/73
+**Current (2026-12-01): 151 tests, 151/151 on Bun 1.4.5, Node 22, 24 and 26 (`bun run lts`:
+3 LTS lines), Deno 2.9.8; on Ubuntu 26.04.1 under WSL, Bun 1.4.4, 151/151
 ([platforms.md](platforms.md)).** Beside the reference calls they cover the SPEC 4.0.0 refusals (§2
 absent-vs-failed `.wit` and strict parsing, §4 host callbacks and their return values and
 typed-call arguments, §11 time limit and abort — [spec-4.0.0.md](spec-4.0.0.md)) and the http

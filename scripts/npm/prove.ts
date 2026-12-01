@@ -40,12 +40,12 @@ const fail = (what: string) => {
 const ok = (what: string) => console.log(`ok   ${what}`);
 
 /** Through fnm when it is on PATH (this machine), on that Node major; else `node` from PATH (CI). */
-const hasFnm = spawnSync("fnm", ["--version"], { stdio: "ignore" }).status === 0;
+const hasFnm = spawnSync("fnm", ["--version"], { stdio: "ignore", timeout: 60000 }).status === 0;
 function onNode(major: number | null, cmd: string[], cwd: string): SpawnSyncReturns<string> {
   const [first, ...rest] = cmd;
   if (first === undefined) throw new Error("empty command");
   const [bin, args] = major !== null && hasFnm ? ["fnm", ["exec", `--using=${major}`, ...cmd]] : [first, rest];
-  return spawnSync(bin, args, { cwd, encoding: "utf8", maxBuffer: 1 << 26 });
+  return spawnSync(bin, args, { cwd, encoding: "utf8", maxBuffer: 1 << 26, timeout: 300000 });
 }
 const out = (r: SpawnSyncReturns<string>) => `${r.stdout ?? ""}${r.stderr ?? ""}`.trim();
 
@@ -84,7 +84,7 @@ function tarFile(tar: Uint8Array, name: string): string {
 /** The Node majors to prove on: every LTS line fnm has (22, 24, 26), or PATH's `node` alone. */
 function nodeMajors(): (number | null)[] {
   if (!hasFnm) return [null];
-  const list = spawnSync("fnm", ["list"], { encoding: "utf8" }).stdout ?? "";
+  const list = spawnSync("fnm", ["list"], { encoding: "utf8", timeout: 60000 }).stdout ?? "";
   const have = new Set([...list.matchAll(/\bv(\d+)\.\d+\.\d+/g)].map((m) => Number(m[1])));
   return [22, 24, 26].filter((m) => have.has(m));
 }
@@ -116,9 +116,21 @@ export const ran: Promise<number> = new InstancePool("./mod.wasm", {}, 2).run(()
 
 const at = process.argv.indexOf("--tag");
 const tag = at > 0 ? process.argv[at + 1] : undefined;
-const work = mkdtempSync(join(tmpdir(), "uwl-npm-"));
-const tagRoot = join(repo, ".npm-src");
+// One proof at a time: `dist/` and `.npm-src/` are single folders in the repo (the publish step
+// reads `dist/`), and two runs at once would each rebuild under the other. The lock is a folder,
+// made atomically; a run that died leaves it behind, and the message says how to clear it.
+const lock = join(repo, ".npm-prove.lock");
 try {
+  mkdirSync(lock);
+} catch {
+  console.log(`FAIL another npm:prove is running, or one died and left ${".npm-prove.lock"}: remove that folder and run again`);
+  process.exit(1);
+}
+const tagRoot = join(repo, ".npm-src");
+// Made inside the `try`: a failure to make it must still release the lock (the `finally` below).
+let work = "";
+try {
+  work = mkdtempSync(join(tmpdir(), "uwl-npm-"));
   // 1. Build (from the tree, or from a tag's own files) and pack.
   let root = repo;
   if (tag !== undefined) {
@@ -169,7 +181,7 @@ try {
       name: m === null ? "node (PATH)" : `Node ${m}`,
       run: (cmd: string[]) => onNode(m, ["node", ...cmd], consumer),
     })),
-    { name: "Bun", run: (cmd: string[]) => spawnSync("bun", cmd, { cwd: consumer, encoding: "utf8" }) },
+    { name: "Bun", run: (cmd: string[]) => spawnSync("bun", cmd, { cwd: consumer, encoding: "utf8", timeout: 300000 }) },
   ];
   for (const rt of runtimes) {
     const r = rt.run([join(consumer, "run.mjs")]);
@@ -205,6 +217,7 @@ try {
   const types = spawnSync("bun", [join(repo, "node_modules", "typescript", "bin", "tsc"), "-p", join(consumer, "tsconfig.json")], {
     cwd: consumer,
     encoding: "utf8",
+    timeout: 300_000,
   });
   if (types.status !== 0) fail(`the shipped .d.ts do not type-check for a consumer: ${out(types).split("\n").slice(0, 6).join(" | ")}`);
   else ok("a TypeScript consumer type-checks against the shipped .d.ts");
@@ -214,6 +227,7 @@ try {
   const bundle = join(work, "browser.js");
   const b = spawnSync("bun", ["build", join(pkg, "universal-wasm-loader.js"), "--target=browser", "--format=esm", `--outfile=${bundle}`], {
     encoding: "utf8",
+    timeout: 300_000,
   });
   const staticNode = b.status === 0 ? (readFileSync(bundle, "utf8").match(/(?:\bfrom\s*|\brequire\(\s*)["']node:[\w/]+["']/g) ?? []) : [];
   // The bundle alone is blind to a top-level `node:fs` import, which Bun stubs out
@@ -227,13 +241,13 @@ try {
 
   // 6. JSR's own npm build of the same version: the same export list (read from its tarball).
   try {
-    const meta = (await (await fetch("https://npm.jsr.io/@jsr/jrmarcum__universal-wasm-loader")).json()) as {
+    const meta = (await (await fetch("https://npm.jsr.io/@jsr/jrmarcum__universal-wasm-loader", { signal: AbortSignal.timeout(30_000) })).json()) as {
       versions?: Record<string, { dist?: { tarball?: string } }>;
     };
     const url = meta.versions?.[version]?.dist?.tarball;
     if (url === undefined) console.log(`note JSR's npm build has no ${version} to compare (yet)`);
     else {
-      const tgz = new Uint8Array(await (await fetch(url)).arrayBuffer());
+      const tgz = new Uint8Array(await (await fetch(url, { signal: AbortSignal.timeout(60_000) })).arrayBuffer());
       const theirs = (JSON.parse(tarFile(gunzipSync(tgz), "package/package.json")) as { exports?: Record<string, unknown> }).exports ?? {};
       const a = Object.keys(theirs).sort().join(" ");
       const ours = Object.keys(exportsMap).sort().join(" ");
@@ -246,8 +260,9 @@ try {
 } catch (e) {
   fail(e instanceof Error ? e.message : String(e));
 } finally {
-  rmSync(work, { recursive: true, force: true });
+  if (work !== "") rmSync(work, { recursive: true, force: true });
   rmSync(tagRoot, { recursive: true, force: true });
+  rmSync(lock, { recursive: true, force: true });
 }
 console.log(problems.length === 0 ? `\nthe npm package holds (dist/ is ready${tag ? ` for ${tag}` : ""})` : `\n${problems.length} problem(s)`);
 process.exit(problems.length === 0 ? 0 : 1);

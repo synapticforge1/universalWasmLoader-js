@@ -38,12 +38,58 @@
  */
 export async function readFileUrl(url) {
   if (url.protocol !== "file:" || typeof globalThis.process === "undefined") return undefined;
-  const { readFile } = await import("node:fs/promises");
+  // A `file:` URL that names a HOST (`file://server/share/m.wasm`) is a network path: on Windows
+  // reading it opens an SMB connection to that host, with the user's credentials offered. A
+  // loader given a URL by its caller must not reach out that way; it is refused by name.
+  if (url.hostname !== "" && url.hostname !== "localhost") {
+    throw new Error(`a file: URL naming a host is not read (${url.hostname}): only local files`);
+  }
+  // The same network path can be spelled with an EMPTY host: `file://///host/share/m.wasm` and
+  // `file:///\\host\share\m.wasm` both parse to a path that begins `//host/`, which a runtime may
+  // hand to the system as `\\host\share`. So the path is judged as well as the host, twice: as
+  // the URL spells it, and as the runtime turns it into a file name.
+  const { fileURLToPath } = await import("node:url");
+  // A URL the runtime cannot turn into a file name at all (Deno drops the extra slashes and then
+  // finds no drive) is refused here too, by name, before anything is opened.
+  let name = "";
   try {
-    return new Uint8Array(await readFile(url));
+    name = fileURLToPath(url);
   } catch (e) {
-    if (/** @type {{ code?: string }} */ (e)?.code === "ENOENT") return null;
+    throw new Error(`a file: URL that names no local file is not read (${e instanceof Error ? e.message : String(e)})`);
+  }
+  if (url.pathname.startsWith("//") || /^[\\/]{2}/.test(name)) {
+    throw new Error("a file: URL whose path names a host is not read: only local files");
+  }
+  // Only a regular file is read. A device or a pipe is refused before a byte is read: `/dev/zero`
+  // never ends (a read of it grows until memory runs out), `/dev/stdin`, a FIFO and Windows' `CON`
+  // wait for input that may never come, and a local file has no time limit (SPEC §11). Judged on
+  // the name first, then again on the open file. The open itself does not wait: a FIFO put in
+  // the name's place between the two would block a plain open until a writer came (seen, under
+  // Linux, after 620 swaps), so it is opened non-blocking where the system has the flag (Windows
+  // has no FIFOs and no flag) and then refused by the second judgement.
+  const { open, stat } = await import("node:fs/promises");
+  const { constants } = await import("node:fs");
+  const notAFile = () => new Error("not a regular file (a folder, a device or a pipe): only files are read");
+  /** @param {unknown} e */
+  const absent = (e) => /** @type {{ code?: string }} */ (e)?.code === "ENOENT";
+  try {
+    if (!(await stat(url)).isFile()) throw notAFile();
+  } catch (e) {
+    if (absent(e)) return null;
     throw e;
+  }
+  let file;
+  try {
+    file = await open(url, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+  } catch (e) {
+    if (absent(e)) return null; // removed between the two: as absent as it would have been before
+    throw e;
+  }
+  try {
+    if (!(await file.stat()).isFile()) throw notAFile();
+    return new Uint8Array(await file.readFile());
+  } finally {
+    await file.close();
   }
 }
 
@@ -106,9 +152,10 @@ export async function selfCheck() {
 }
 
 /**
- * The command line: runs {@link selfCheck} only when THIS file is the program being run and
- * `--self-check` was given. Never on import (no top-level `await` here either: a module with one
- * cannot be loaded by `require`).
+ * The command line: runs {@link selfCheck} only when THIS file, under its own name `host.js`, is
+ * the program being run and `--self-check` was given. Never on import, and not when a bundler
+ * has inlined this module into another file (no top-level `await` here either: a module with
+ * one cannot be loaded by `require`).
  * @param {{ argv: string[], exit: (code: number) => void }} proc
  */
 async function commandLine(proc) {
@@ -123,7 +170,11 @@ async function commandLine(proc) {
     }
   };
   const arg = proc.argv[1];
-  if (arg === undefined || real(fileURLToPath(import.meta.url)) !== real(arg)) return;
+  const self = real(fileURLToPath(import.meta.url));
+  // The file being run must be this file AND be named host.js. A bundler that inlines this
+  // module into an application's single entry file makes `import.meta.url` that entry file: an
+  // application run with its own `--self-check` flag then ran THIS check and exited.
+  if (arg === undefined || self !== real(arg) || !self.endsWith("/host.js")) return;
   let result;
   try {
     result = await selfCheck();

@@ -46,7 +46,7 @@ function installedMajors(fnmList: string): Set<number> {
 }
 
 function fnm(args: string[]) {
-  return spawnSync("fnm", args, { encoding: "utf8", maxBuffer: 1 << 26 });
+  return spawnSync("fnm", args, { encoding: "utf8", maxBuffer: 1 << 26, timeout: 600000 });
 }
 
 if (fnm(["--version"]).status !== 0) {
@@ -56,7 +56,7 @@ if (fnm(["--version"]).status !== 0) {
 }
 let schedule: Record<string, ReleaseLine>;
 try {
-  const res = await fetch(SCHEDULE);
+  const res = await fetch(SCHEDULE, { signal: AbortSignal.timeout(30_000) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   schedule = await res.json() as Record<string, ReleaseLine>;
 } catch (e) {
@@ -88,7 +88,14 @@ for (const m of majors) {
   const tests = field("tests");
   const pass = field("pass");
   if (r.status !== 0 || !Number.isInteger(tests) || tests === 0 || pass !== tests) {
-    problems.push(`v${m}: exit ${r.status}, ${pass} of ${tests} tests passed`);
+    // Name what failed: a count alone left a failure that did not come back undiagnosable.
+    // Tests only: a `describe` that holds a failed test is reported `not ok` at the top level,
+    // its tests indented under it.
+    const lines = [...out.matchAll(/^(\s*)not ok \d+ - (.+)$/gm)];
+    const nested = lines.filter((f) => (f[1] ?? "").length > 0);
+    const failed = (nested.length > 0 ? nested : lines).map((f) => (f[2] ?? "").trim());
+    const named = failed.length > 0 ? `: ${failed.join(" | ")}` : "";
+    problems.push(`v${m}: exit ${r.status}, ${pass} of ${tests} tests passed${named}`);
     continue;
   }
   counts.set(m, tests);

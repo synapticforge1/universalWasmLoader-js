@@ -1,9 +1,17 @@
 # Universal WASM Loader — Cross-Language Specification
 
-Version: 4.0.1  
+Version: 4.1.0  
 Status: Draft  
 Reference implementation: `@jrmarcum/universal-wasm-loader` (JSR)
 
+> **4.1.0 (2026-11-30) — a size limit on fetched bodies (§11.5; owner, 2026-11-30: "add the
+> spec 11 limit").** Until now the only bound on an http(s) body was the time limit, and a fast
+> endless body is gigabytes inside 30 s. A fetched `.wasm` is limited to `options.maxBytes`,
+> **default 268435456 (256 MiB)**; a fetched `.wit` to a fixed 1048576 bytes (1 MiB). A new
+> optional parameter, hence the minor: the two limits do refuse bodies 4.0.1 would have taken,
+> but none that any fixture or known module comes near, and `maxBytes` lifts the first. Local
+> files and fixtures are unchanged.
+>
 > **4.0.1 (2026-11-09) — a clarification, no loader has to change.** §11.1 allows a port whose
 > options carry a zero value it cannot tell from "unset" (Go's `LoadOptions{}`) to read a zero
 > time limit as the 30 s default, on the owner's ruling for loader-go ("adjust for go",
@@ -42,6 +50,7 @@ wasmImport(wasmPath, hostCallbacks?, options?) → Promise<ModuleExports>
 | `wasmPath` | string or URL | — | Path to the `.wasm` file, resolved relative to the calling module. Append `@N` to pin to a major version (see §3). |
 | `hostCallbacks` | `Record<string, Function>` | `{}` | Host functions the WASM module calls into JS. Flat object, camelCase keys; one for every WIT `import` (§4). |
 | `options.timeoutMs` | number | `30000` | Time limit for each http(s) fetch (§11). |
+| `options.maxBytes` | number | `268435456` | Size limit of the `.wasm` body fetched over http(s) (§11.5, 4.1.0). |
 | `options.signal` | `AbortSignal` (or the idiomatic cancellation token) | none | Cancels the load (§11). |
 
 ### Return value
@@ -249,7 +258,7 @@ A port of this loader to another language or runtime MUST:
 5. Implement the Canonical ABI exactly as specified (§4, §5), including the argument checks and the host-callback rule.
 6. Expose `createSingleton` and `InstancePool` (or idiomatic equivalents) as specified (§6).
 7. Pass the reference test suite (§8) without modification to the fixture `.wasm` files.
-8. If it fetches over http(s): report an HTTP error as an error naming the status and URL, fetch each file once, and apply the time limit and cancellation of §11.
+8. If it fetches over http(s): report an HTTP error as an error naming the status and URL, fetch each file once, and apply the time limit, the cancellation and the size limit of §11.
 
 ---
 
@@ -327,8 +336,12 @@ Each MUST fail with an error (the message naming what the right-hand column name
 | `math_50.wasm` beside a `.wit` that does not parse (e.g. `func(a: s32 b: s32)`) or uses `u32` | the `.wit` and the fault |
 | over http: the `.wit` answers 500; the `.wasm` answers 404 or 500 | the URL and the status; one request per file |
 | over http: a server that never answers, with a short time limit | the URL and the limit |
+| over http (4.1.0): `math_50.wasm` (115 bytes) with a size limit of 114, with and without a `Content-Length` | the URL and the limit; one request |
+| over http (4.1.0): a `.wit` of more than 1048576 bytes beside `math_50.wasm`, with the size limit disabled | the `.wit` URL and 1048576; the `.wasm` is not fetched |
 
-And over http, a `.wit` answering 404 or 410 loads `math_50` as raw exports (`add(3, 4)` = `7`).
+And over http, a `.wit` answering 404 or 410 loads `math_50` as raw exports (`add(3, 4)` = `7`);
+`math_50.wasm` with a size limit of exactly 115 loads, and so does a `.wit` of exactly 1048576
+bytes (4.1.0).
 
 ---
 
@@ -380,7 +393,7 @@ namespace is ignored). Other ports SHOULD follow.
 
 ---
 
-## 11. Fetch Time Limit and Cancellation (4.0.0)
+## 11. Fetch Time Limit, Cancellation and Size Limit (4.0.0; the size limit 4.1.0)
 
 Applies to every http(s) fetch the loader makes: the `.wit` (§2), then the `.wasm`. Local files
 are read without a limit.
@@ -407,3 +420,28 @@ are read without a limit.
 3. **One request per file.** A fetch is never retried. An HTTP error on the `.wasm` fails the load
    naming the status and URL; a compile or link error reaches the caller as it is.
 4. `createSingleton` and `InstancePool` accept the same `options` and apply them to each load.
+5. **Size limit (4.1.0).** The body of a fetched `.wasm` MUST NOT exceed `options.maxBytes`
+   bytes, **default 268435456** (256 MiB). A positive integer; `Infinity` (or the port's idiomatic
+   "no limit") disables it; zero, a negative value, a fraction or a non-number is an error. The
+   body of a fetched `.wit` MUST NOT exceed **1048576** bytes (1 MiB); that limit is fixed and
+   `maxBytes` does not change it. A body exactly at its limit loads.
+   - The limit is on the bytes of the body as the loader receives them (after any transfer or
+     content decoding the HTTP client does), counted while they arrive: a loader MUST stop
+     reading, and fail, once the count passes the limit, whether or not the response declared a
+     length. It MUST NOT buffer the whole body first and measure it afterwards.
+   - A response with no content coding (no `Content-Encoding`, or `identity`) whose
+     `Content-Length` is over the limit SHOULD fail before its body is read. With a content
+     coding, `Content-Length` is the coded size and MUST NOT decide the outcome: the decoded
+     bytes are counted. A `Content-Length` that is not a number decides nothing either.
+   - The load fails with an error naming the URL and the limit. A `.wit` over its limit is a
+     `.wit` failure (§2): the `.wasm` is not fetched. Nothing is retried (item 3).
+   - The first failure is the one reported. A body that has passed the size limit fails with the
+     size error, even if the time limit (item 1) or a cancellation (item 2) arrives while the
+     loader is stopping the read; and a time limit or cancellation that came first is not
+     replaced by a size error.
+   - A body that breaks off (the connection cut) fails with an error naming the URL, whichever
+     way the loader reads the body (streaming compile or whole).
+   - The zero-value allowance of item 1 applies to `maxBytes` in the same way: such a port MAY
+     read zero as the default, with a negative value still an error and "no limit" under its
+     own name.
+   - Local files are read without a size limit, as they are without a time limit.

@@ -89,7 +89,7 @@ export function parseWit(src) {
 
   const world = /^world\s+([^\s{]+)\s*\{([^{}]*)\}$/.exec(rest);
   if (!world) {
-    const what = rest === "" ? "it is empty" : `expected one "world <name> { ... }" block, found: ${rest.slice(0, 60)}`;
+    const what = rest === "" ? "it is empty" : `expected one "world <name> { ... }" block, found: ${rest.length > 60 ? `${rest.slice(0, 60)}…` : rest}`;
     throw new Error(`not a WIT world: ${what}`);
   }
   const worldName = /** @type {string} */ (world[1]);
@@ -102,6 +102,9 @@ export function parseWit(src) {
   const statements = /** @type {string} */ (world[2]).split(";").map((s) => s.trim());
   const last = statements.pop();
   if (last !== "") throw new Error(`unterminated WIT statement (missing ";"): ${last}`);
+  // Names seen so far, per list. A Set, not a scan of the list: a scan per statement made the
+  // parse quadratic, and 100,000 statements blocked the caller for half a minute.
+  const seen = { import: new Set(), export: new Set() };
   for (const stmt of statements) {
     const m = FUNC_STMT.exec(stmt);
     if (!m) throw new Error(`unsupported or malformed WIT statement: ${stmt.replace(/\s+/g, " ")}`);
@@ -110,7 +113,8 @@ export function parseWit(src) {
     const fnLabel = `${keyword} ${name}`;
     if (!IDENT.test(name)) throw new Error(`malformed function name in ${fnLabel}`);
     const list = keyword === "import" ? imports : exports;
-    if (list.some((f) => f.name === name)) throw new Error(`duplicate ${fnLabel}`);
+    if (seen[keyword].has(name)) throw new Error(`duplicate ${fnLabel}`);
+    seen[keyword].add(name);
     const params = parseWitParams(/** @type {string} */ (m[3]), fnLabel);
     const result = m[4] ? parseWitType(m[4], `${fnLabel}, result`) : null;
     list.push({ name, tsName: kebabToCamel(name), params, result });

@@ -17,10 +17,12 @@
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { isEntry } from "./is-entry.ts";
 
 /** The wasmtk-built fixtures, in the order the suite uses them. */
 export const GENERATED = ["math_50", "booleans_50", "strings_50", "imports_50", "wasi_io_50"];
@@ -30,15 +32,80 @@ export const HAND_WRITTEN = ["init_check.wat", "init_check.wasm"];
 export const sha256 = (path: string) => createHash("sha256").update(readFileSync(path)).digest("hex");
 
 function run(cmd: string, args: string[], cwd: string): string {
-  const r = spawnSync(cmd, args, { cwd, encoding: "utf8", maxBuffer: 1 << 26 });
+  const r = spawnSync(cmd, args, { cwd, encoding: "utf8", maxBuffer: 1 << 26, timeout: 300000 });
   if (r.status !== 0) {
     throw new Error(`${cmd} ${args.join(" ")} (exit ${r.status}): ${(r.stderr || r.stdout || r.error?.message || "").trim()}`);
   }
   return r.stdout.trim();
 }
 
-const isMain = process.argv[1] !== undefined &&
-  fileURLToPath(import.meta.url).replace(/\\/g, "/") === process.argv[1].replace(/\\/g, "/");
+/**
+ * Put the built files `names` from `from` into `to`, all or none as far as a script can: a tool
+ * that exits 0 without writing one of its outputs must not leave `to` holding some new files and
+ * some old. Every file is checked first (present, not empty); then all are copied beside their
+ * targets under a temporary name; only then is each renamed over its target (a rename within one
+ * folder replaces the file in one step). A failure before the renames removes the copies and
+ * leaves `to` as it was. A failure DURING the renames (a target held open by another program)
+ * puts back every file already replaced, from the `<name>.old` it was moved to, and removes the
+ * copies, and removes any file that was not there before; if a file cannot be put back either,
+ * the error names it, and its `.old` is left.
+ */
+export function install(from: string, to: string, names: string[]): void {
+  const missing = names.filter((n) => !existsSync(join(from, n)) || statSync(join(from, n)).size === 0);
+  if (missing.length > 0) throw new Error(`the build left no ${missing.join(", ")}: nothing was copied`);
+  const staged = (n: string) => join(to, `${n}.new`);
+  try {
+    for (const n of names) copyFileSync(join(from, n), staged(n));
+  } catch (e) {
+    for (const n of names) rmSync(staged(n), { force: true });
+    throw e;
+  }
+  const old = (n: string) => join(to, `${n}.old`);
+  const moved: string[] = []; // targets moved aside to <name>.old, in order
+  const created: string[] = []; // targets that did not exist before and were put in place
+  try {
+    for (const n of names) {
+      const existed = existsSync(join(to, n));
+      if (existed) {
+        rmSync(old(n), { force: true });
+        renameSync(join(to, n), old(n));
+        moved.push(n);
+      }
+      renameSync(staged(n), join(to, n));
+      if (!existed) created.push(n);
+    }
+  } catch (e) {
+    const stuck: string[] = [];
+    // A file that was not there before is taken away again: "as it was" means that too.
+    for (const n of created) {
+      try {
+        rmSync(join(to, n), { force: true });
+      } catch {
+        stuck.push(`${n} (new, could not be removed)`);
+      }
+    }
+    for (const n of moved) {
+      try {
+        rmSync(join(to, n), { force: true });
+        renameSync(old(n), join(to, n));
+      } catch {
+        stuck.push(n);
+      }
+    }
+    for (const n of names) rmSync(staged(n), { force: true });
+    const reason = e instanceof Error ? e.message : String(e);
+    const state = stuck.length === 0
+      ? "every file was put back as it was"
+      : `NOT put back: ${stuck.join(", ")}` +
+        (stuck.some((s) => !s.endsWith("(new, could not be removed)"))
+          ? " (a replaced file is beside its target as <name>.old)"
+          : "");
+    throw new Error(`the fixtures could not be replaced (${reason}); ${state}`);
+  }
+  for (const n of moved) rmSync(old(n), { force: true });
+}
+
+const isMain = isEntry(import.meta.url);
 if (isMain) {
   const wasmtk = process.argv[2] ? resolve(process.argv[2]) : "";
   if (!wasmtk) {
@@ -59,13 +126,21 @@ if (isMain) {
 
   // Sources are stamped by git BLOB id at the commit: canonical whatever the checkout's line endings.
   const sources: Record<string, string> = {};
-  for (const name of GENERATED) {
-    const src = `tests/module/bindgen_fixtures/${name}.ts`;
-    sources[`${name}.ts`] = run("git", ["rev-parse", `${commit}:${src}`], wasmtk);
-    run("deno", ["run", "-A", "--no-lock", "--config", "deno.json", "main.ts", "modc", src, "-n", join(tests, `${name}.wasm`)], wasmtk);
-    // modc also writes the intermediate <name>.wat; it is not part of the reference set.
-    rmSync(join(tests, `${name}.wat`), { force: true });
-    console.log(`built ${name}.wasm + ${name}.wit`);
+  // Built into a folder of its own and copied into the tracked tests/ only when EVERY fixture was
+  // built: a failure midway used to leave tests/ holding a mix of new and old fixtures under a
+  // stamp that matched neither.
+  const out = mkdtempSync(join(tmpdir(), "uwl-fixtures-"));
+  try {
+    for (const name of GENERATED) {
+      const src = `tests/module/bindgen_fixtures/${name}.ts`;
+      sources[`${name}.ts`] = run("git", ["rev-parse", `${commit}:${src}`], wasmtk);
+      run("deno", ["run", "-A", "--no-lock", "--config", "deno.json", "main.ts", "modc", src, "-n", join(out, `${name}.wasm`)], wasmtk);
+      // modc also writes the intermediate <name>.wat; it is not part of the reference set.
+      console.log(`built ${name}.wasm + ${name}.wit`);
+    }
+    install(out, tests, GENERATED.flatMap((name) => [`${name}.wasm`, `${name}.wit`]));
+  } finally {
+    rmSync(out, { recursive: true, force: true });
   }
 
   const files: Record<string, string> = {};

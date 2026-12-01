@@ -1,16 +1,15 @@
 # STATE: universalWasmLoader-js
 
-Updated: 2026-11-30, at the end of the session
+Updated: 2026-12-01, the review merged to main (owner: "merge to main")
 
 ## Version
 - Released: 2.0.3 on 2026-11-10 (SPEC 4.0.1), on JSR and npm, the same bytes, both with provenance
-- Working branch: main. The 2026-11-30 work was merged to `main` and pushed that day; its work
-  branch was deleted after the merge.
+- Working branch: main. The review branch `review-2026-11-30` is merged and deleted (2026-12-01).
 
 ## Now
 - Adopted this session: the final review standard (H37), the memory guide (H38), the host module
   (H39), the owner's four words (H44), the new fixtures stamp (C49); H41, H42, H43, H46 recorded.
-- The shipped code changed: `host.js` holds the loader's two system calls. The package is 12 files
+- The shipped code changed: `host.js` holds the loader's two system calls. The package is 13 files
   on JSR, 14 on npm. Not released.
 - CI only publishes now. Every gate and suite runs in `bun run release`. The changed workflow has
   not run on GitHub yet (open-work.md OW2).
@@ -18,16 +17,19 @@ Updated: 2026-11-30, at the end of the session
 
 ## Review
 - Run for: the next release (none scheduled)
-- Position: not started for the current code; an earlier first review stopped after the basic class
-- Open issues: 24 in `review-issues.md` (R1–R24); most are superseded and wait for triage
-- Platforms passed: win-x64 and linux-x64 (Ubuntu under WSL, Bun only), the suite, 2026-11-30
+- Position: COMPLETE on 2026-12-01 at `0e0402f`: the five classes, SPEC 4.1.0's size limit and
+  every below-floor note (R67–R81), each change re-reviewed by new agents until a round was empty
+  in every class. The review gate passes HEAD. Merged to `main` and pushed on 2026-12-01.
+- Open issues: none accepted and unfixed. For the owner: the size limit's default and version.
+- Platforms passed at `0e0402f`, 2026-12-01: win-x64 (every gate of `release`; 151 tests on Bun,
+  Node 22 / 24 / 26, Deno) and linux-x64 (Ubuntu under WSL, Bun).
 
 ## Next
-1. "review": the five required reviews of the release as it would ship (open-work.md OW1).
-2. Then a release: the first real run of the publish-only workflow (OW2).
-3. macOS: `host.js --self-check` and the suite in a test clone (OW11).
+1. A release, when the owner says so: the first real run of the publish-only workflow (OW2).
+2. macOS: `host.js --self-check` and the suite in a test clone (OW11).
 
 ## Waiting on owner
+- The size limit's default and SPEC version, if not as chosen (OW12).
 - Three SPEC readings (OW3) and the missing `s64` / `f32` parameter fixture (OW4).
 - The Mac test machines for the `pending` platforms (platforms.md).
 

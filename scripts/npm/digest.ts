@@ -64,7 +64,7 @@ export function distDigest(dist: string): string {
  */
 export function driftFromGit(root: string): string[] {
   const jsr = JSON.parse(readFileSync(join(root, "jsr.json"), "utf8")) as { publish?: { include?: string[] } };
-  const shipped = [...(jsr.publish?.include ?? []), "LICENSE"];
+  const shipped = [...new Set([...(jsr.publish?.include ?? []), "LICENSE"])];
   const foreign = foreignGitVars();
   if (foreign.length > 0) throw new Error(`${foreign.join(", ")} is set: git would read another repository. Unset it and run again`);
   const git = (args: string[]) => {

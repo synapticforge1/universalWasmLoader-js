@@ -39,12 +39,48 @@ function argProblem(type, v) {
   }
 }
 
-/** @param {unknown} v */
+/**
+ * A rejected value, for an error message. A long one, of any kind, is cut: the message says what
+ * KIND of value was wrong, and must not carry a whole document (or a secret) into the caller's
+ * logs. A `Date` is shown in UTC (ISO 8601): its own text names the machine's time zone.
+ * @param {unknown} v
+ */
 function showValue(v) {
-  if (typeof v === "string") return JSON.stringify(v);
-  if (typeof v === "bigint") return `${v}n`;
-  if (typeof v === "symbol") return v.toString();
-  return `${String(v)} (${v === null ? "null" : typeof v})`;
+  if (typeof v === "string") {
+    return v.length > 80 ? `${JSON.stringify(v.slice(0, 80))}… (a string of ${v.length} characters)` : JSON.stringify(v);
+  }
+  const kind = v === null ? "null" : typeof v;
+  /** @type {string} */
+  let text;
+  try {
+    if (v instanceof Date) text = Number.isNaN(v.getTime()) ? "Invalid Date" : v.toISOString();
+    else text = typeof v === "bigint" ? `${v}n` : typeof v === "symbol" ? v.toString() : String(v);
+  } catch {
+    // An object with no way to become a string (no prototype, a throwing toString).
+    return `a value that cannot be shown (${kind})`;
+  }
+  // Every kind is cut, not only strings: an array of five thousand strings made a 54,000-character message.
+  if (text.length > 80) text = `${text.slice(0, 80)}… (${text.length} characters)`;
+  return typeof v === "bigint" || typeof v === "symbol" ? text : `${text} (${kind})`;
+}
+
+/**
+ * The bytes `[ptr, ptr + len)` of a module's memory. A pointer and a length that come from the
+ * module are never trusted: outside the memory they are a named `RangeError`, not a clamped or
+ * wrapped view (an i32 the module meant as unsigned arrives negative; `>>> 0` reads it back).
+ * @param {ArrayBufferLike} buffer
+ * @param {number} ptr
+ * @param {number} len
+ * @param {string} what - who gave the pointer, for the message
+ * @returns {Uint8Array}
+ */
+function guestBytes(buffer, ptr, len, what) {
+  const p = ptr >>> 0;
+  const n = len >>> 0;
+  if (p + n > buffer.byteLength) {
+    throw new RangeError(`wasmImport: ${what}: bytes [${p}, ${p + n}) are outside the module's ${buffer.byteLength}-byte memory`);
+  }
+  return new Uint8Array(buffer, p, n);
 }
 
 /** @param {WitFunc} fn */
@@ -89,7 +125,12 @@ function encodeCallbackResult(fn, ret) {
  * @returns {{ env: Record<string, (...args: WasmValue[]) => unknown>, memRef: { current: WebAssembly.Memory | null } }}
  */
 export function buildComponentImportEnv(importFuncs, userCallbacks) {
-  const missing = importFuncs.filter((fn) => typeof userCallbacks?.[fn.tsName] !== "function");
+  // An OWN property only: `toString`, `constructor` and `valueOf` are functions on every object,
+  // and a WIT import of that name with no callback must fail the load like any other.
+  /** @param {WitFunc} fn */
+  const own = (fn) =>
+    userCallbacks !== null && typeof userCallbacks === "object" && Object.hasOwn(userCallbacks, fn.tsName) ? userCallbacks[fn.tsName] : undefined;
+  const missing = importFuncs.filter((fn) => typeof own(fn) !== "function");
   if (missing.length > 0) {
     const names = missing.map((fn) => `${fn.tsName} (WIT "${fn.name}")`).join(", ");
     throw new Error(`wasmImport: no host callback for WIT import${missing.length > 1 ? "s" : ""}: ${names}`);
@@ -101,12 +142,14 @@ export function buildComponentImportEnv(importFuncs, userCallbacks) {
   }
 
   const memRef = { current: /** @type {WebAssembly.Memory|null} */ (null) };
+  // No prototype: a module importing `env.constructor` that the `.wit` does not declare must fail
+  // to link, not bind `Object.prototype.constructor`.
   /** @type {Record<string, (...args: WasmValue[]) => unknown>} */
-  const env = {};
+  const env = Object.create(null);
 
   for (const fn of importFuncs) {
     const wasmKey = fn.name.replace(/-/g, "_");
-    const cb = /** @type {(...args: unknown[]) => unknown} */ (userCallbacks?.[fn.tsName]);
+    const cb = /** @type {(...args: unknown[]) => unknown} */ (own(fn));
     const params = fn.params;
     const hasStrParam = params.some(p => p.type === "string");
 
@@ -118,7 +161,7 @@ export function buildComponentImportEnv(importFuncs, userCallbacks) {
               "available (the module exports no `memory`, or calls it from its start function)",
           );
         }
-        const view = new Uint8Array(memRef.current.buffer);
+        const buffer = memRef.current.buffer;
         /** @type {unknown[]} */
         const jsArgs = [];
         let i = 0;
@@ -127,7 +170,7 @@ export function buildComponentImportEnv(importFuncs, userCallbacks) {
             // A string arrives as two i32s: (ptr, len).
             const ptr = /** @type {number} */ (rawArgs[i++]);
             const len = /** @type {number} */ (rawArgs[i++]);
-            jsArgs.push(_dec.decode(view.subarray(ptr, ptr + len)));
+            jsArgs.push(_dec.decode(guestBytes(buffer, ptr, len, `import "${fn.name}", string parameter ${p.name}`)));
           } else if (p.type === "bool") {
             jsArgs.push(rawArgs[i++] !== 0);
           } else {
@@ -173,6 +216,16 @@ export function buildComponentExportProxy(exportFuncs, rawExports) {
     const names = absent.map((fn) => `${fn.tsName} (WIT "${fn.name}")`).join(", ");
     throw new Error(`wasmImport: the .wit declares export${absent.length > 1 ? "s" : ""} the module does not export: ${names}`);
   }
+  // A string crosses through the module's memory, and a string PARAMETER through its allocator:
+  // a module without them fails here, at load, naming what is missing — not at the first call.
+  const takesString = exportFuncs.filter((fn) => fn.params.some((p) => p.type === "string"));
+  const usesString = exportFuncs.filter((fn) => fn.result === "string" || fn.params.some((p) => p.type === "string"));
+  if (usesString.length > 0 && !(mem instanceof WebAssembly.Memory)) {
+    throw new Error(`wasmImport: the .wit declares string types (${usesString.map((fn) => fn.tsName).join(", ")}) but the module exports no "memory"`);
+  }
+  if (takesString.length > 0 && typeof cabiRealloc !== "function") {
+    throw new Error(`wasmImport: the .wit declares string parameters (${takesString.map((fn) => fn.tsName).join(", ")}) but the module exports no "cabi_realloc"`);
+  }
 
   /** @type {Record<string, (...args: unknown[]) => unknown>} */
   const proxy = {};
@@ -202,7 +255,9 @@ export function buildComponentExportProxy(exportFuncs, rawExports) {
         if (p.type === "string") {
           const bytes = _enc.encode(String(v));
           const ptr = cabiRealloc(0, 0, 1, bytes.length);
-          new Uint8Array(mem.buffer).set(bytes, ptr);
+          // The allocator's answer is checked: a bump allocator that has run out neither grows
+          // the memory nor traps, and writing at its pointer threw a RangeError naming nothing.
+          guestBytes(mem.buffer, ptr, bytes.length, `${signature(fn)}: cabi_realloc gave no room for parameter ${p.name} (the module's allocator is exhausted?)`).set(bytes);
           wasmArgs.push(ptr, bytes.length);
         } else if (p.type === "bool") {
           wasmArgs.push(v ? 1 : 0);
@@ -217,10 +272,12 @@ export function buildComponentExportProxy(exportFuncs, rawExports) {
         // `cabi_post_<name>` export to release the buffer (no-op under a bump allocator,
         // but part of the contract). Decoding copies the bytes, so the string survives post.
         const retArea = /** @type {number} */ (wasmFn(...wasmArgs));
-        const dv = new DataView(mem.buffer);
-        const retPtr = dv.getInt32(retArea, true);
-        const retLen = dv.getInt32(retArea + 4, true);
-        const str = _dec.decode(new Uint8Array(mem.buffer, retPtr, retLen));
+        // Unsigned: a pointer or length at or above 2^31 is valid in wasm32 and reads negative as an i32.
+        const area = guestBytes(mem.buffer, retArea, 8, `${signature(fn)}: the string result's [ptr, len] pair`);
+        const dv = new DataView(area.buffer, area.byteOffset, 8);
+        const retPtr = dv.getUint32(0, true);
+        const retLen = dv.getUint32(4, true);
+        const str = _dec.decode(guestBytes(mem.buffer, retPtr, retLen, `${signature(fn)}: the string result`));
         const post = /** @type {((p:number)=>void)|undefined} */ (exp[`cabi_post_${fn.tsName}`]);
         if (typeof post === "function") post(retArea);
         return str;

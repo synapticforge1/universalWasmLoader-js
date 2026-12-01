@@ -20,9 +20,18 @@ export type ModuleExports = Record<string, (...args: unknown[]) => unknown>;
 export interface LoadOptions {
   /**
    * Time limit in milliseconds for EACH http(s) fetch (the `.wit`, then the `.wasm`), from the
-   * request to the last byte of the body. Default: 30000. `Infinity` disables it.
+   * request to the last byte of the body. Default: 30000. `Infinity` disables it. Any positive
+   * number is accepted: a fractional limit rounds up, and one above 2^31 - 1 ms (about 24.8
+   * days, the longest a timer holds) is no limit.
    */
   timeoutMs?: number;
+  /**
+   * Size limit in bytes for the `.wasm` body fetched over http(s). Default: 268435456 (256 MiB).
+   * `Infinity` disables it; otherwise a positive integer (a fraction, zero or a negative value
+   * throws a `TypeError`). A body that declares or delivers more fails the load, naming the URL
+   * and the limit. The `.wit` has a fixed limit of 1048576 bytes (1 MiB). Local files have none.
+   */
+  maxBytes?: number;
   /** Aborts the load; the load rejects with the signal's reason. */
   signal?: AbortSignal;
 }
@@ -36,6 +45,10 @@ export interface LoadOptions {
  * a `.wit` that does not parse or names an unsupported type, a WIT export the module lacks, or a
  * WIT import with no host callback. Typed calls check their arguments and throw a `TypeError` on
  * a wrong count or kind.
+ *
+ * An empty path, or one that resolves to the loader's own file (`"?x"`, `"#x"`), throws a
+ * `TypeError`. A local path that is not a regular file (a folder, a device such as `/dev/zero`,
+ * a pipe) is refused before it is read.
  *
  * Append `@N` to the path to pin to a specific module version. The loader
  * verifies the module's exported `version` global matches `N` and throws if not,

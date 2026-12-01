@@ -37,10 +37,10 @@ this file is silent, the floor applies. Written 2026-10-12 (letter H6).
 - **Every gate runs locally; CI only publishes** (🔒 owner, 2026-11-17, letter H37 (e); there is
   no `ci.yml` since 2026-11-30). Before a commit: `bun run gate` (`check`, `lint`, `manifest`,
   `surface --check`, `fixtures`, `host`, `browser`, `test`). Before a push of code, and always in
-  `bun run release`: also `privacy`, `gates:selftest`, `compat:selftest`, `release:selftest`,
+  `bun run release`: also `privacy`, `licences`, `host:selfcheck`, `gates:selftest`, `compat:selftest`, `release:selftest`,
   `compat`, `npm:prove`, `publish:dry`, `cmem`, `lts` (every Node LTS line) and `test:deno`.
   Run on the COMMITTED tree, after the last edit.
-- **Diff the output, not the exit code**: 73 tests on every runtime (2026-11-30); a lower count is
+- **Diff the output, not the exit code**: 151 tests on every runtime (2026-12-01, after the review; 73 before it); a lower count is
   a failure even at exit 0.
 - **Every bump goes through `bun run bump <level>`** (the level is required; gated,
   [compat-gate.md](compat-gate.md); it commits `bump to vX.Y.Z` itself). An intended
@@ -101,9 +101,11 @@ this file is silent, the floor applies. Written 2026-10-12 (letter H6).
 
 - **Never write into a sibling repo.** Findings about a sibling go to the owner (and the workspace
   letters); [open-work.md](open-work.md) § "To hand over".
-- **Machine facts** (exFAT `safe.directory`, long paths, PowerShell's UTF-8 BOM) live in the
+- **Machine-SPECIFIC facts** (paths, names, setting values, what is installed where) live in the
   workspace's `cmem/local/environment.md` and this repo's gitignored `cmem/local/`, never in a
-  committed file. The traps that shaped a tool are recorded beside the tool.
+  committed file. The test is the privacy rule's "is it machine-specific?": that the project
+  drive is exFAT, or that Node is reached through fnm, names nothing about one machine (the
+  workspace's public `machine-setup.md` says both) and may stand beside the tool it shaped.
 
 ## No secrets or personal information (🔒 owner, 2026-10-22/23/26; letters H18, H22, H28)
 

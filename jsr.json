@@ -17,7 +17,8 @@
       "host.js",
       "host.d.ts",
       "README.md",
-      "SPEC.md"
+      "SPEC.md",
+      "LICENSE"
     ]
   }
 }

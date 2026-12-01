@@ -17,6 +17,7 @@
     "privacy": "bun scripts/check-privacy.ts",
     "gates:selftest": "bun scripts/check-gates.ts",
     "cmem": "bun scripts/check-cmem.ts",
+    "licences": "bun scripts/check-licences.ts",
     "lint": "biome lint",
     "fixtures": "bun scripts/check-fixtures.ts",
     "host": "bun scripts/check-host.ts",
@@ -30,7 +31,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.15",
-    "@types/node": "~22.18.0",
+    "@types/node": "22.18.13",
     "typescript": "7.0.2"
   }
 }

@@ -2,17 +2,29 @@
 
 Use this document as the starting prompt when implementing a new language port of the universalWasmLoader spec. It captures the design ideal, the proven architecture, and the hard-won lessons from the Rust port.
 
+> **Read this first (corrected 2026-11-30).** [`SPEC.md`](SPEC.md) is the contract, at version
+> 4.1.0; where this prompt and SPEC.md differ, SPEC.md is right. Three things this prompt used to
+> say are no longer true and have been corrected below:
+>
+> - **There is one ABI profile, the Canonical ABI** (SPEC § 4, § 5). The "Wasic ABI" (`__malloc`,
+>   `__str_ret_ptr`) was removed in SPEC 3.0.0, and with it any auto-detection between profiles.
+> - **In the JS/TS reference a load is asynchronous**: `await wasmImport(...)`. The patterns below
+>   show the SHAPE a port should offer its users in its own language, not this package's syntax;
+>   the reference has no `m.call(...)` and no generic parameter.
+> - **The reference suite is SPEC § 8 in full, its "Refusals (4.0.0)" table included**, not a count
+>   of assertions: SPEC 4.0.0 turned silent results into errors, and a port must show each one.
+
 ---
 
 ## The Goal: Match the TypeScript Import Model
 
 The TypeScript reference is the UX ideal. Every language port should approximate it as closely as the target language allows. The user should feel like they are importing a module the same way they import any other dependency — plain path string, no boilerplate, no async ceremony, no manual error unwrapping.
 
-**TypeScript reference patterns:**
+**The patterns a port should offer (shown as pseudo-TypeScript; in the JS reference each load is
+`await wasmImport(...)`, and there is no `call` method or generic parameter):**
 
 ```typescript
 // Pattern 1 — universal handle, dynamic call
-import { wasmImport } from "universal-wasm-loader";
 const m = wasmImport("./math.wasm");
 const result = m.call("add", [3, 4]);       // 7
 
@@ -29,7 +41,7 @@ const math = wasmImport<MathModule>("./math.wasm");
 const result = math.add(3, 4);             // 7
 ```
 
-The user never writes:
+In a language that can load a local file synchronously, the user never writes:
 - `await` for loading a local file
 - `.unwrap()` / `try!` / manual error handling at each call site
 - A wrapper function to register host callbacks
@@ -138,23 +150,24 @@ Every WIT function has **three** name forms. Getting this wrong produces "export
 
 **Never look up a WASM export by its snake_case or kebab-case name.** Always look up by camelCase (`camel_name`). Import names use underscores instead of camelCase (`env-mul` → `env_mul`).
 
-### ABI Auto-Detection
+### ABI: one profile, the Canonical ABI
 
-Never expose ABI profile selection to the user. Detect it internally at instantiation time:
-
-- If the module exports `cabi_realloc` → **Component ABI** (Canonical ABI)
-- Otherwise → **Wasic ABI**
+There is no profile to select and none to detect (SPEC § 4, § 5; the older "Wasic" profile is gone).
+A module whose `.wit` uses `string` must export `memory` and `cabi_realloc`; fail the load, by
+name, when it does not.
 
 ### ABI: Export Call Paths
 
-Reference `abi.js` for the authoritative implementation. Summary:
+`SPEC.md` § 4 and § 5 are authoritative; `abi.js` is the reference implementation. Summary:
 
-| Profile | String param encoding | String return decoding |
-| --- | --- | --- |
-| Wasic | `__malloc(len)` → write bytes → pass `(ptr, len)` | call fn (void), read `__str_ret_ptr` / `__str_ret_len` globals |
-| Component | `cabi_realloc(0,0,1,len)` → write bytes → pass `(ptr, len)` | call fn → it returns an i32 ptr to a callee-allocated `[ptr, len]` pair; read the little-endian i32 pair, decode, then call `cabi_post_<name>(retPtr)` |
+| String param encoding | String return decoding |
+| --- | --- |
+| `cabi_realloc(0,0,1,len)` → write bytes → pass `(ptr, len)` | call fn → it returns an i32 ptr to a callee-allocated `[ptr, len]` pair; read the little-endian pair, decode, then call `cabi_post_<name>(retPtr)` |
 
-Bool encoding: `true → 1`, `false → 0` on input; `!= 0 → true` on return. Numerics pass through as-is.
+Bool encoding: `true → 1`, `false → 0` on input; `!= 0 → true` on return. Numerics pass through
+as-is. Every argument is checked against its WIT type and nothing is coerced (SPEC § 4, "Typed-call
+arguments"). A pointer and a length that come from the module are checked against its memory
+before they are used.
 
 ### ABI: Import Side (Host Callbacks)
 
@@ -183,15 +196,20 @@ This is the key lesson from the Rust port. The following must be handled **insid
 
 ## Test Suite
 
-The test suite must pass all assertions from [SPEC.md §8](../universalWasmLoader-js/SPEC.md). Fixture files live in `tests/` — copy from `../universalWasmLoader-js/tests/`.
+The test suite must pass every row of [SPEC.md §8](../universalWasmLoader-js/SPEC.md), the
+**Refusals (4.0.0)** table included. Fixture files live in `tests/`: copy them unmodified from
+`../universalWasmLoader-js/tests/` together with `tests/fixtures.json`, and verify every sha256
+in it.
 
-| Fixture | WASM exports | Assertions |
+| Fixture | WASM exports | What it covers |
 | --- | --- | --- |
-| `math_50` | `add`, `multiply`, `square` | 3 — numeric passthrough |
-| `booleans_50` | `isPositive`, `inRange`, `isEven` | 6 — bool normalization |
-| `strings_50` | `greet`, `shout`, `strLen` | 3 — string params + returns |
-| `imports_50` | `scale`, `combine` | 2 — host import callbacks |
-| lifecycle | singleton, pool | 4 — identity + concurrent pool |
+| `math_50` | `add`, `multiply`, `square` | numeric passthrough |
+| `booleans_50` | `isPositive`, `inRange`, `isEven` | bool normalization |
+| `strings_50` | `greet`, `shout`, `strLen` | string params + returns |
+| `imports_50` | `scale`, `combine` | host import callbacks |
+| `wasi_io_50`, `init_check` | `logAndDouble`; `getValue` | the WASI shim; `_initialize` (SPEC § 10) |
+| lifecycle | singleton, pool | identity + concurrent pool |
+| refusals | — | every row of SPEC § 8 "Refusals": each must fail, naming what the table names |
 
 After implementing the base spec suite, add tests for the three user-facing patterns:
 

@@ -32,7 +32,7 @@ machine, and only `host.js` is tested per operating system (workspace letter H39
 
 - Bun also stands for Safari (🔒 owner, 2026-10-26): both run JavaScriptCore. Bun's `fetch` is its
   own, so Safari's streaming-compile path is not exercised.
-- Measured 2026-11-30 on win-x64: 73 of 73 on every row above the browsers.
+- Measured 2026-12-01 on win-x64: 151 of 151 on every row above the browsers.
 
 ## Linux distros
 
@@ -58,12 +58,13 @@ machine, and only `host.js` is tested per operating system (workspace letter H39
 - It runs on an OS when that machine is at hand, and again only when `host.js` or the pinned
   runtime changes; a release that changed neither carries the last result forward.
 - The file is `host.js`, not the letter's `host.ts`: the package ships as written, with `.d.ts`
-  files and no build step, and must load in a browser.
+  files and no build step, and must load in a browser. 🔒 Owner, 2026-11-30 (letter H39): "since
+  that is a javascript project that will pass that file to the host sysystem, we can leave it."
 
 ## Results (newest first; one line per run)
 
 - 2026-11-30, `host.js --self-check`: passed on win-x64 (Bun 1.4.5, Node 22, Deno 2.9.8) and on
-  linux-x64 (Ubuntu 26.04.1 LTS under WSL, Bun 1.4.4). Suite on that Ubuntu, Bun 1.4.4: 73 of 73.
+  linux-x64 (Ubuntu 26.04.1 LTS under WSL, Bun 1.4.4). Suite on that Ubuntu, Bun 1.4.4: 151 of 151 (73 of 73 before the review).
 
 ## Where the platform tags are
 
