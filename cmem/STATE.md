@@ -1,10 +1,10 @@
 # STATE: universalWasmLoader-js
 
-Updated: 2026-12-01, the review complete
+Updated: 2026-12-01, the review merged to main (owner: "merge to main")
 
 ## Version
 - Released: 2.0.3 on 2026-11-10 (SPEC 4.0.1), on JSR and npm, the same bytes, both with provenance
-- Working branch: review-2026-11-30 (local; review fixes land here). `main` = GitHub's `f677728`.
+- Working branch: main. The review branch `review-2026-11-30` is merged and deleted (2026-12-01).
 
 ## Now
 - Adopted this session: the final review standard (H37), the memory guide (H38), the host module
@@ -19,18 +19,17 @@ Updated: 2026-12-01, the review complete
 - Run for: the next release (none scheduled)
 - Position: COMPLETE on 2026-12-01 at `0e0402f`: the five classes, SPEC 4.1.0's size limit and
   every below-floor note (R67–R81), each change re-reviewed by new agents until a round was empty
-  in every class. The review gate passes HEAD. Local branch only: not pushed, not merged.
+  in every class. The review gate passes HEAD. Merged to `main` and pushed on 2026-12-01.
 - Open issues: none accepted and unfixed. For the owner: the size limit's default and version.
 - Platforms passed at `0e0402f`, 2026-12-01: win-x64 (every gate of `release`; 151 tests on Bun,
   Node 22 / 24 / 26, Deno) and linux-x64 (Ubuntu under WSL, Bun).
 
 ## Next
-1. The owner's "merge to main" for the review branch (open-work.md OW1); then a release (OW2).
+1. A release, when the owner says so: the first real run of the publish-only workflow (OW2).
 2. macOS: `host.js --self-check` and the suite in a test clone (OW11).
 
 ## Waiting on owner
-- "merge to main" for `review-2026-11-30`; the size limit's default and version, if not as chosen
-  (OW12).
+- The size limit's default and SPEC version, if not as chosen (OW12).
 - Three SPEC readings (OW3) and the missing `s64` / `f32` parameter fixture (OW4).
 - The Mac test machines for the `pending` platforms (platforms.md).
 
