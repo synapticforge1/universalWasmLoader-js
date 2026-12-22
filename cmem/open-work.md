@@ -80,9 +80,9 @@ Last verified: 2026-11-30; OW1, OW2, OW9, OW12, OW14, OW20 and OW21 on 2026-12-2
   ports copy it. Not released on 2026-12-22 (newest tag `v3.0.0`). OW4 and OW5 fit the same re-stamp.
 
 - **OW22. C73: `bun lint` in place of Biome** (binaryang, 2026-12-22; owner). Done the same day on the
-  local branch `review-2026-12-22`, not merged: [linting.md](linting.md). Two lines of the shipped `host.js`
+  branch `review-2026-12-22`, merged 2026-12-22: [linting.md](linting.md). Two lines of the shipped `host.js`
   changed (a rethrown error carries `cause`; an unread first value gone). 32 packages in the lockfile
-  → 23. Reviewed (OW1). Left: the merge, then the
+  → 23. Reviewed (OW1). Left: the
   answer in C73 with the commit and one more trap: on a Bun below 1.5.0 `bun lint` inside a `lint`
   script is the script itself, without end; our canary goes first and refuses such a Bun.
 - **OW23. Below-floor notes of the review of 2026-12-22, not applied:** `host.js --self-check` removes its

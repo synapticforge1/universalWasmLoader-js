@@ -4,7 +4,7 @@ Updated: 2026-12-22, the review of the changes since `0e0402f` is complete (`ecd
 
 ## Version
 - Released: 2.0.3 on 2026-11-10 (SPEC 4.0.1), on JSR and npm, the same bytes, both with provenance
-- Working branch: `review-2026-12-22` (local, NOT merged; the review is done, C73 with it). `bun-1.5.0` and `attribution-h49` were merged and deleted on 2026-12-22.
+- Working branch: none. `review-2026-12-22` (the review, C73 with it) was merged and deleted on 2026-12-22, as were `bun-1.5.0` and `attribution-h49`.
 
 ## Now
 - Letters read 2026-12-22. New since 2026-12-01: H49 (attribution: every source has a header now,
@@ -26,7 +26,7 @@ Updated: 2026-12-22, the review of the changes since `0e0402f` is complete (`ecd
   Node 22 / 24 / 26, Deno) and linux-x64 (Ubuntu under WSL, Bun).
 
 ## Next
-1. Merge `review-2026-12-22`, then answer C73 with the commit (OW22).
+1. Answer C73 with the merge commit (OW22).
 2. A release, when the owner says so: the first
    real run of the publish-only workflow (OW2).
 3. macOS: `host.js --self-check` and the suite in a test clone (OW11).
