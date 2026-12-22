@@ -23,6 +23,7 @@ import { fileURLToPath } from "node:url";
 import { EXEMPT, HEADER, hasHeader, check as headerCheck, marker, withHeader } from "./check-headers.ts";
 import { codeOnly, HOST, check as hostCheck, violations } from "./check-host.ts";
 import { type Inventory, installedLicence, check as licenceCheck, lockedPackages } from "./check-licences.ts";
+import { CANARIES, check as canaryCheck, silent, tooOld } from "./check-lint-canary.ts";
 import { findLeaks, mask, parseArgs, privateFilesTracked, textOf } from "./check-privacy.ts";
 import { sameProgram } from "./is-entry.ts";
 import { distDigest, driftFromGit, mismatch, recordedDigest, writeDigest } from "./npm/digest.ts";
@@ -40,7 +41,7 @@ if (foreign.length > 0) {
 let passed = 0;
 const failures: string[] = [];
 function test(name: string, fn: () => boolean): void {
-  let ok = false;
+  let ok: boolean;
   try {
     ok = fn();
   } catch (e) {
@@ -191,6 +192,30 @@ test("headers: the lines agree with LICENSE and jsr.json, and every exempt file 
   const licence = (JSON.parse(readFileSync(join(root, "jsr.json"), "utf8")) as { license: string }).license;
   return readFileSync(join(root, "LICENSE"), "utf8").includes(HEADER[0]) && HEADER[1] === `SPDX-License-Identifier: ${licence}` &&
     Object.keys(EXEMPT).every((f) => readFileSync(join(root, f), "utf8").length > 0);
+});
+// ── check-lint-canary.ts ─────────────────────────────────────────────────────────────────────
+const report = (change: (m: { ruleId: string; severity: number; line: number }) => object | null) =>
+  JSON.stringify([{ messages: CANARIES.map(([ruleId], i) => change({ ruleId, severity: 2, line: i + 1 })).filter((m) => m !== null) }]);
+test("lint canary: every rule as an error on its line is a pass; a missing one, a warning or another line is named", () =>
+  silent(report((m) => m)).length === 0 && silent(report((m) => (m.ruleId === "eqeqeq" ? null : m))).join() === "eqeqeq" &&
+  silent(report((m) => (m.ruleId === "no-var" ? { ...m, severity: 1 } : m))).join() === "no-var" &&
+  silent(report((m) => (m.ruleId === "no-var" ? { ...m, line: 99 } : m))).join() === "no-var" && silent("[]").length === CANARIES.length);
+test("lint canary: this project's bunfig.toml passes; with one rule off, or no file, it fails and names what is silent", () => {
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const config = readFileSync(join(root, "bunfig.toml"), "utf8");
+  const d = scratch();
+  const absent = canaryCheck(d).join("\n");
+  writeFileSync(join(d, "bunfig.toml"), config.replace(/^"no-var" = "error"$/m, '"no-var" = "off"'));
+  const off = canaryCheck(d);
+  return canaryCheck(root).length === 0 && ["eqeqeq", "require-await", "no-restricted-globals", "no-empty-function"].every((r) => absent.includes(r)) &&
+    off.length === 1 && (off[0] as string).startsWith("no-var did not fire");
+});
+test("lint canary: a Bun without the linter, or none, is refused by name", () =>
+  ["1.5.0", "1.5.1-canary.1", "1.10.0", "2.0.0"].every((v) => tooOld(v) === null) &&
+  ["1.4.5", "1.0.0", "0.9.9"].every((v) => (tooOld(v) ?? "").endsWith(`found Bun ${v}`)) && (tooOld("") ?? "").endsWith("found no Bun"));
+test("lint canary: it runs before `bun lint` in the lint script, so an old Bun never gets there", () => {
+  const pkg = JSON.parse(readFileSync(fileURLToPath(new URL("../package.json", import.meta.url)), "utf8")) as { scripts: { lint: string } };
+  return pkg.scripts.lint === "bun scripts/check-lint-canary.ts && bun lint --max-warnings 0 .";
 });
 // ── check-host.ts ────────────────────────────────────────────────────────────────────────────
 const hits = (src: string) => violations("f.js", src).map((v) => v.replace(/^f\.js:\d+: /, "").replace(` outside ${HOST}`, "")).join();

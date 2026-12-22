@@ -20,7 +20,7 @@ import { type Surface, surfaceOf } from "./surface.ts";
 let passed = 0;
 const failures: string[] = [];
 function check(name: string, fn: () => boolean): void {
-  let ok = false;
+  let ok: boolean;
   try {
     ok = fn();
   } catch (e) {

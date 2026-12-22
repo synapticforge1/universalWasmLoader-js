@@ -87,7 +87,7 @@ this file is silent, the floor applies. Written 2026-10-12 (letter H6).
 11. 🔒 **Every Bun-version notation is the latest installed Bun** (owner, 2026-11-09, letter H31:
     "update any notations on bun version to the latest installed version always"): the pins
     (`publish.yml` `BUN_VERSION` + `BUN_SHA256`, moved together as in 10) and a minimum supported
-    Bun if one is ever declared (none today).
+    Bun: the README's "Bun 1.5.0 or later" for development (since 2026-12-22, `bun lint` needs it).
     They move at the first session after the owner installs a newer Bun, gate first, never
     mid-release; `bun --version` is the measurement. A DATED test result that names a Bun (e.g.
     `check-browser.ts`'s "measured 2026-10-12 with Bun 1.4.3") stays until that test is re-run.

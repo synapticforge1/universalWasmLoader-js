@@ -53,7 +53,7 @@ Each is a command; the number is re-derived on the day it is quoted (measured 20
   expression its installed copy states, the allowed list, each item of non-code content. `bun run licences` checks it.
 - The project is MIT: `LICENSE` at the root, `"license": "MIT"` in `jsr.json` and in the built npm manifest.
 - `LICENSE` ships in BOTH packages since 2026-11-30 (`jsr.json` `publish.include`; `scripts/npm/build.ts`). JSR 2.0.3 and earlier shipped without it.
-- The shipped package has no runtime dependency. Dev dependencies (`bun.lock`): Biome, `@types/node`, TypeScript.
+- The shipped package has no runtime dependency. Dev dependencies (`bun.lock`): `@types/node`, TypeScript.
 - Non-code content that ships or is committed: the `tests/` fixtures (built by wasmtk; [`tests/PROVENANCE.md`](../tests/PROVENANCE.md)), `math.wasm` / `math.wat`.
 - Every source opens with a copyright and an SPDX line (letter H49); `bun run headers` checks them.
 
@@ -83,7 +83,7 @@ Each is a command; the number is re-derived on the day it is quoted (measured 20
 - `host.js --self-check`, then `gates:selftest`, `compat:selftest`, `release:selftest`: each gate shown able to fail.
 - `compat --release`, `npm:prove`, the npm digest check, `publish:dry`, `cmem`, `lts`, `test:deno`.
 
-Missing gate, named: a vulnerability check (`bun audit` is run by hand; clean on 2026-11-30, 32 packages).
+Missing gate, named: a vulnerability check (`bun audit` is run by hand; clean on 2026-12-22, 23 packages).
 Review tooling (these scripts, `cmem/`) is outside release reviews
 (standard § 10).
 

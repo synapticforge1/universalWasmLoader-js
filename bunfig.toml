@@ -1,0 +1,64 @@
+# `bun lint` (built into Bun since 1.5.0) in place of Biome: owner, 2026-12-22, workspace letter C73;
+# cmem/linting.md. Run `bun run lint`: its `--max-warnings 0` fails on a warning, which the linter
+# by itself passes with exit 0. It honours .gitignore. An unknown rule name is an error.
+#
+# Bun's defaults (ESLint's and typescript-eslint's recommended rules) stay on. Below is what they
+# leave out of the Biome rules this project held to; the list started as binaryang's.
+# scripts/check-lint-canary.ts proves before every lint that rules fire.
+
+[lint.rules]
+# Chosen on purpose since `deno lint` (2026-10-13). Bun turns some of these on by itself; spelled
+# out, they stay errors if its defaults move.
+"eqeqeq" = ["error", "always", { null = "ignore" }] # `x == null` is null or undefined
+"no-empty" = "error"
+"no-var" = "error"
+"prefer-const" = "error"
+"require-await" = "error"
+"@typescript-eslint/no-empty-function" = "error"
+"@typescript-eslint/no-explicit-any" = "error" # a warning by default
+"@typescript-eslint/no-namespace" = "error"
+"@typescript-eslint/prefer-as-const" = "error"
+
+# In Biome's recommended set, off in Bun's.
+"default-case-last" = "error"
+"no-constructor-return" = "error"
+"no-eval" = "error"
+"no-extra-label" = "error"
+"no-inner-declarations" = "error"
+"no-label-var" = "error"
+"no-proto" = "error"
+"no-restricted-globals" = ["error", "isNaN", "isFinite"] # they coerce; `Number.isNaN` does not
+"no-script-url" = "error"
+"no-self-compare" = "error"
+"no-sequences" = "error"
+"no-template-curly-in-string" = "error"
+"no-undef-init" = "error"
+"no-unneeded-ternary" = "error"
+"no-useless-escape" = "error"
+"no-useless-rename" = "error"
+"prefer-exponentiation-operator" = "error"
+"prefer-numeric-literals" = "error"
+"prefer-regex-literals" = "error"
+"prefer-rest-params" = "error"
+"radix" = "error"
+"@typescript-eslint/adjacent-overload-signatures" = "error"
+"@typescript-eslint/consistent-type-imports" = ["error", { disallowTypeAnnotations = false }]
+"@typescript-eslint/no-array-constructor" = "error"
+"@typescript-eslint/no-invalid-void-type" = "error"
+"@typescript-eslint/no-useless-constructor" = "error"
+"@typescript-eslint/no-useless-empty-export" = "error"
+"@typescript-eslint/prefer-function-type" = "error"
+"@typescript-eslint/prefer-literal-enum-member" = "error"
+"oxc/approx-constant" = "error"
+"oxc/bad-min-max-func" = "error"
+"oxc/misrefactored-assign-op" = "error"
+"oxc/no-accumulating-spread" = "error"
+"oxc/no-const-enum" = "error"
+"unicorn/no-document-cookie" = "error"
+"unicorn/no-instanceof-array" = "error"
+"unicorn/no-thenable" = "error"
+"unicorn/prefer-array-flat" = "error"
+"unicorn/prefer-array-flat-map" = "error"
+"unicorn/prefer-array-index-of" = "error"
+"unicorn/prefer-date-now" = "error"
+"unicorn/prefer-node-protocol" = "error"
