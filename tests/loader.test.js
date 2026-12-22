@@ -37,10 +37,22 @@ import { readFileUrl } from "../host.js";
 import { buildWasiShim } from "../wasi.js";
 
 /**
- * How a test removes its scratch folder. With retries: on exFAT under Windows a folder can still read
- * as not empty just after its files are gone (ENOTEMPTY in 8 of 40 loaded runs, 2026-12-22; none on NTFS).
+ * Remove a test's scratch folder, trying again for up to a second. On exFAT under Windows a folder can
+ * still read as not empty just after its files are gone (ENOTEMPTY in 8 of 40 loaded runs, 2026-12-22;
+ * none on NTFS). A loop, not the `maxRetries` option of `rm`: Bun 1.5.0 and Deno 2.9.9 ignore that.
+ * @param {string} dir
  */
-const REMOVE = { recursive: true, force: true, maxRetries: 10, retryDelay: 50 };
+async function removeScratch(dir) {
+  for (let left = 20; ; left--) {
+    try {
+      return await rm(dir, { recursive: true, force: true });
+    } catch (e) {
+      const code = /** @type {{ code?: string }} */ (e).code ?? "";
+      if (left === 0 || !["ENOTEMPTY", "EBUSY", "EPERM"].includes(code)) throw e;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
 
 /** @param {string} name */
 const fixture = (name) => new URL(`./${name}`, import.meta.url);
@@ -336,7 +348,7 @@ describe("SPEC 4.0.0 §2 — only an ABSENT .wit means raw exports", () => {
       await assertRejects(wasmImport(pathToFileURL(join(dir, "math_50.wasm"))), (/** @type {Error} */ e) =>
         e.message.includes("invalid .wit") && e.message.includes('malformed parameter "a: s32 b: s32" in export add'));
     } finally {
-      await rm(dir, REMOVE);
+      await removeScratch(dir);
     }
   });
   it("a WIT export the module does not export throws at load", async () => {
@@ -777,7 +789,7 @@ async function withScratch(/** @type {(dir: string) => Promise<void>} */ fn) {
   try {
     await fn(dir);
   } finally {
-    await rm(dir, REMOVE);
+    await removeScratch(dir);
   }
 }
 /** The root `math.wasm`: `calculate(a, b)` = a * b + 10, and a `version` global of 1. */

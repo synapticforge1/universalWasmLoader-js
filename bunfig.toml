@@ -1,6 +1,6 @@
 # `bun lint` (built into Bun since 1.5.0) in place of Biome: owner, 2026-12-22, workspace letter C73;
-# cmem/linting.md. Run `bun run lint`: its `--max-warnings 0` fails on a warning, which `bun lint`
-# alone passes with exit 0. It honours .gitignore. An unknown rule name is an error.
+# cmem/linting.md. Run `bun run lint`: its `--max-warnings 0` fails on a warning, which the linter
+# by itself passes with exit 0. It honours .gitignore. An unknown rule name is an error.
 #
 # Bun's defaults (ESLint's and typescript-eslint's recommended rules) stay on. Below is what they
 # leave out of the Biome rules this project held to; the list started as binaryang's.
