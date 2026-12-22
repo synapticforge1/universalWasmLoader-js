@@ -4,7 +4,8 @@ Updated: 2026-12-22, the reviewed changes since `0e0402f` are on `main` (`372fd4
 
 ## Version
 - Released: 2.0.3 on 2026-11-10 (SPEC 4.0.1), on JSR and npm, the same bytes, both with provenance
-- Working branch: `cmem-2026-12-22` (local, notes only, not merged). `review-2026-12-22` (the review, C73 with it) was merged and deleted on 2026-12-22, as were `bun-1.5.0` and `attribution-h49`.
+- Working branch: none. Merged and deleted on 2026-12-22: `bun-1.5.0`, `attribution-h49`, `review-2026-12-22` (the
+  review, C73 with it), `cmem-2026-12-22` (notes only).
 
 ## Now
 - Letters read 2026-12-22. New since 2026-12-01: H49 (attribution: every source has a header now,
