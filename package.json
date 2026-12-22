@@ -18,7 +18,7 @@
     "gates:selftest": "bun scripts/check-gates.ts",
     "cmem": "bun scripts/check-cmem.ts",
     "licences": "bun scripts/check-licences.ts",
-    "lint": "bun lint --max-warnings 0 . && bun scripts/check-lint-canary.ts",
+    "lint": "bun scripts/check-lint-canary.ts && bun lint --max-warnings 0 .",
     "fixtures": "bun scripts/check-fixtures.ts",
     "host": "bun scripts/check-host.ts",
     "headers": "bun scripts/check-headers.ts",

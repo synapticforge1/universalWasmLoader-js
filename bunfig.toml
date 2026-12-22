@@ -4,7 +4,7 @@
 #
 # Bun's defaults (ESLint's and typescript-eslint's recommended rules) stay on. Below is what they
 # leave out of the Biome rules this project held to; the list started as binaryang's.
-# scripts/check-lint-canary.ts proves after every lint that rules fire.
+# scripts/check-lint-canary.ts proves before every lint that rules fire.
 
 [lint.rules]
 # Chosen on purpose since `deno lint` (2026-10-13). Bun turns some of these on by itself; spelled

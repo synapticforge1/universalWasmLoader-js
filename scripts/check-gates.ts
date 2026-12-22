@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url";
 import { EXEMPT, HEADER, hasHeader, check as headerCheck, marker, withHeader } from "./check-headers.ts";
 import { codeOnly, HOST, check as hostCheck, violations } from "./check-host.ts";
 import { type Inventory, installedLicence, check as licenceCheck, lockedPackages } from "./check-licences.ts";
-import { CANARIES, check as canaryCheck, silent } from "./check-lint-canary.ts";
+import { CANARIES, check as canaryCheck, silent, tooOld } from "./check-lint-canary.ts";
 import { findLeaks, mask, parseArgs, privateFilesTracked, textOf } from "./check-privacy.ts";
 import { sameProgram } from "./is-entry.ts";
 import { distDigest, driftFromGit, mismatch, recordedDigest, writeDigest } from "./npm/digest.ts";
@@ -209,6 +209,13 @@ test("lint canary: this project's bunfig.toml passes; with one rule off, or no f
   const off = canaryCheck(d);
   return canaryCheck(root).length === 0 && ["eqeqeq", "require-await", "no-restricted-globals", "no-empty-function"].every((r) => absent.includes(r)) &&
     off.length === 1 && (off[0] as string).startsWith("no-var did not fire");
+});
+test("lint canary: a Bun without the linter, or none, is refused by name", () =>
+  ["1.5.0", "1.5.1-canary.1", "1.10.0", "2.0.0"].every((v) => tooOld(v) === null) &&
+  ["1.4.5", "1.0.0", "0.9.9"].every((v) => (tooOld(v) ?? "").endsWith(`found Bun ${v}`)) && (tooOld("") ?? "").endsWith("found no Bun"));
+test("lint canary: it runs before `bun lint` in the lint script, so an old Bun never gets there", () => {
+  const pkg = JSON.parse(readFileSync(fileURLToPath(new URL("../package.json", import.meta.url)), "utf8")) as { scripts: { lint: string } };
+  return pkg.scripts.lint === "bun scripts/check-lint-canary.ts && bun lint --max-warnings 0 .";
 });
 // ── check-host.ts ────────────────────────────────────────────────────────────────────────────
 const hits = (src: string) => violations("f.js", src).map((v) => v.replace(/^f\.js:\d+: /, "").replace(` outside ${HOST}`, "")).join();

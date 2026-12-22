@@ -25,14 +25,16 @@ equivalent to `tsc`, is not adopted: this repo's own `check` script shadows the 
   CI did (2026-11-07 / 2026-10-26): `fetch(url, { signal })` with a possibly-`undefined` signal,
   and `split(";")[0]` — pass `null` / use an index-free form.
 
-## `bun lint` (`bun run lint` = `bun lint --max-warnings 0 .`, then the canary)
+## `bun lint` (`bun run lint` = the canary, then `bun lint --max-warnings 0 .`)
 
 - **Rules:** `bunfig.toml` § `[lint.rules]`: Bun's defaults, plus what they leave out of Biome's
   recommended set and our opt-ins, as errors. An unknown rule name is an error (exit 2).
 - **Scope:** every source git does not ignore, 36 files on 2026-12-22: Biome's 35 and the canary's script.
 - ⚠️ **Warnings alone exit 0** without `--max-warnings 0`. ⚠️ The `lint` script shadows `bun lint` on
   the command line: `bun lint --no-script` is the linter.
-- **The canary** (`scripts/check-lint-canary.ts`) runs after every lint: eight rules must fire as
+- ⚠️ **The canary goes first: it refuses a Bun older than 1.5.0.** There `bun lint` would mean our own
+  `lint` script, which would start itself without end (review, 2026-12-22).
+- **The canary** (`scripts/check-lint-canary.ts`) runs before every lint: eight rules must fire as
   errors, four of them turned on only by `bunfig.toml`. It lints from standard input, so it writes no
   file. `gates:selftest` shows it fails with a rule off and without `bunfig.toml`. On day one it
   found `no-explicit-any` only a warning in Bun; Biome had it as an error, and so has `bunfig.toml`.
