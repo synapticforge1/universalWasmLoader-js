@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Jon Marcum
+// SPDX-License-Identifier: MIT
 /**
  * The GitHub side of a release, through GitHub's REST API (no `gh` — workspace letter H30), in
  * the owner's order (2026-11-10, `release-process.md` § 5): CI checks the pushed `main` commit

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Jon Marcum
+// SPDX-License-Identifier: MIT
 /**
  * Self-test of the compatibility gate (letter H6, 2026-10-12; workspace best-practices 2.1: a gate
  * that has never failed has not been shown to gate anything). Pure checks of `floorOf`, `bumpKind`

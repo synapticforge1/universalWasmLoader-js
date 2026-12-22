@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Jon Marcum
+// SPDX-License-Identifier: MIT
 /**
  * Proves the npm TARBALL, not the tree (owner, 2026-10-21; modelled on binaryang's
  * `scripts/npm/prove.ts`): builds `dist/`, packs it, installs the tarball into a scratch consumer

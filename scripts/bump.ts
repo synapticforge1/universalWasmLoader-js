@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Jon Marcum
+// SPDX-License-Identifier: MIT
 /**
  * Raises the `version` field in jsr.json, the package's one manifest (Bun migration, 2026-10-12;
  * deno.json before that), and commits it on its own as `bump to vX.Y.Z` (workspace

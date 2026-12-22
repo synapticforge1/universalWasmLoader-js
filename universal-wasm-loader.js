@@ -1,4 +1,6 @@
 // @ts-self-types="./universal-wasm-loader.d.ts"
+// Copyright (c) 2026 Jon Marcum
+// SPDX-License-Identifier: MIT
 /**
  * A lightweight, zero-dependency WebAssembly loader.
  *

@@ -1,3 +1,5 @@
+;; Copyright (c) 2026 Jon Marcum
+;; SPDX-License-Identifier: MIT
 (module
   ;; Exported function: calculate(a, b) -> (a * b) + 10
   (func $calculate (param $a i32) (param $b i32) (result i32)

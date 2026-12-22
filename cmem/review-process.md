@@ -54,7 +54,8 @@ Each is a command; the number is re-derived on the day it is quoted (measured 20
 - The project is MIT: `LICENSE` at the root, `"license": "MIT"` in `jsr.json` and in the built npm manifest.
 - `LICENSE` ships in BOTH packages since 2026-11-30 (`jsr.json` `publish.include`; `scripts/npm/build.ts`). JSR 2.0.3 and earlier shipped without it.
 - The shipped package has no runtime dependency. Dev dependencies (`bun.lock`): Biome, `@types/node`, TypeScript.
-- Non-code content that ships or is committed: the `tests/` fixtures (built by wasmtk), `math.wasm` / `math.wat`.
+- Non-code content that ships or is committed: the `tests/` fixtures (built by wasmtk; [`tests/PROVENANCE.md`](../tests/PROVENANCE.md)), `math.wasm` / `math.wat`.
+- Every source opens with a copyright and an SPDX line (letter H49); `bun run headers` checks them.
 
 ## Slot: which outputs can carry user facts
 
@@ -77,7 +78,7 @@ Each is a command; the number is re-derived on the day it is quoted (measured 20
 - `privacy` (`scripts/check-privacy.ts`): no private file tracked (this file's issues file,
   `cmem/local/`, `.claude/`, `CLAUDE.md`), no machine path, credential shape or personal address
   in any tracked file, nor in the commit messages since the last tag.
-- `gate`: `check`, `lint`, `manifest`, `surface --check`, `fixtures`, `host`, `browser`, `test`.
+- `gate`: `check`, `lint`, `manifest`, `surface --check`, `fixtures`, `host`, `headers`, `browser`, `test`.
 - `licences` (`scripts/check-licences.ts` on `licences.json`): every lockfile package recorded, allowed, and as the installed package states.
 - `host.js --self-check`, then `gates:selftest`, `compat:selftest`, `release:selftest`: each gate shown able to fail.
 - `compat --release`, `npm:prove`, the npm digest check, `publish:dry`, `cmem`, `lts`, `test:deno`.

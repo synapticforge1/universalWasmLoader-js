@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Jon Marcum
+// SPDX-License-Identifier: MIT
 /**
  * The test suite on EVERY current Node LTS line (owner, 2026-10-12: "We should support and test
  * all currently available lts versions"); adapted from binaryang's `scripts/check-lts.ts`.

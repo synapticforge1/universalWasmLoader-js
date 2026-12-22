@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Jon Marcum
+// SPDX-License-Identifier: MIT
 /**
  * The fixtures in `tests/` are exactly the stamped reference set (workspace letter H7 / S4,
  * 2026-10-12). Fails when a stamped file is missing or its bytes differ from `tests/fixtures.json`,

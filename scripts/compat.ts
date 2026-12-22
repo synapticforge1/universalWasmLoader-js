@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Jon Marcum
+// SPDX-License-Identifier: MIT
 /**
  * The compatibility gate (workspace `layout-and-packaging.md` § "The compatibility gate"; letter
  * H6, 2026-10-12). "Backward compatible" is a gate result, never a judgment made at bump time.

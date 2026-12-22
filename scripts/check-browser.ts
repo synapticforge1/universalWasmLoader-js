@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Jon Marcum
+// SPDX-License-Identifier: MIT
 /**
  * Every export loads in a BROWSER (Bun migration, 2026-10-12; adapted from binaryang's
  * `scripts/check-browser.ts`). For each export in `jsr.json`, bundle it for the browser target

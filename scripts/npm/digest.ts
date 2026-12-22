@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Jon Marcum
+// SPDX-License-Identifier: MIT
 /**
  * The digest of the built npm package (`dist/`), and the committed record of it, `npm-dist.sha256`.
  *

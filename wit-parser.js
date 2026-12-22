@@ -1,4 +1,6 @@
 // @ts-self-types="./wit-parser.d.ts"
+// Copyright (c) 2026 Jon Marcum
+// SPDX-License-Identifier: MIT
 /** @import { ParsedWit, WitFunc, WitParam, WitType } from "./wit-parser.js" */
 
 /**

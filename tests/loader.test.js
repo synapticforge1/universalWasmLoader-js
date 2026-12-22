@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Jon Marcum
+// SPDX-License-Identifier: MIT
 /**
  * Reference test suite for @jrmarcum/universal-wasm-loader.
  *

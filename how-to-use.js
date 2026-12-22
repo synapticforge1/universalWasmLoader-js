@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Jon Marcum
+// SPDX-License-Identifier: MIT
 // Example usage of the universal WASM loader
 // Demonstrates the ESM-aligned API: destructure or namespace, version pinning, and host callbacks.
 import { wasmImport, createSingleton, InstancePool } from "./universal-wasm-loader.js";

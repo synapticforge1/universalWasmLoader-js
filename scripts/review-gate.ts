@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Jon Marcum
+// SPDX-License-Identifier: MIT
 /**
  * The review gate: the release tooling's FIRST step (workspace review standard § 9, letter H37 (d)).
  * A review is run by agents, not by a script; what a script can check is that one was COMPLETED on
