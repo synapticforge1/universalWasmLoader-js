@@ -40,7 +40,7 @@ on GitHub by 2.0.3: [archive/release-process-to-2026-11-30.md](archive/release-p
    - `jsr`: the sparse tree, pinned Deno, nothing installed, skip if JSR has it, Rekor read back.
    - `npm`: pinned Node and Bun; `build.ts` must reproduce `npm-dist.sha256`; skip if npm has it;
      provenance read back (10 minutes).
-   - No `uses:`; Bun 1.4.5, Deno 2.9.8, Node 24.21.0 by version and sha256; top-level
+   - No `uses:`; Bun 1.5.0, Deno 2.9.8, Node 24.21.0 by version and sha256; top-level
      `permissions: {}`; token-less checkouts; a failed run is re-run, each job skips what is done.
 6. **As a user:** `npm install …@X.Y.Z` in a scratch folder with its own `package.json`, load
    `math_50`, see the refusals. Then the run's facts go into the entry.

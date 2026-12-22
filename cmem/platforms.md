@@ -25,20 +25,20 @@ machine, and only `host.js` is tested per operating system (workspace letter H39
 
 | Engine | Runtime | Status | Run by |
 | --- | --- | --- | --- |
-| JavaScriptCore | Bun 1.4.5 | tested | `bun run test` (in `bun run gate`) |
+| JavaScriptCore | Bun 1.5.0 | tested | `bun run test` (in `bun run gate`) |
 | V8 | Node 22, 24, 26 (every current LTS line; 22.18 is the floor) | tested | `bun run lts` |
-| V8 | Deno 2.9.8 | tested | `bun run test:deno` |
+| V8 | Deno 2.9.9 | tested | `bun run test:deno` |
 | the browsers' own | Chrome, Edge, Firefox, Firefox ESR | by hand | not a gate ([open-work.md](open-work.md)) |
 
 - Bun also stands for Safari (🔒 owner, 2026-10-26): both run JavaScriptCore. Bun's `fetch` is its
   own, so Safari's streaming-compile path is not exercised.
-- Measured 2026-12-01 on win-x64: 151 of 151 on every row above the browsers.
+- Measured 2026-12-22 on win-x64: 151 of 151 on every row above the browsers.
 
 ## Linux distros
 
 | Distro and version | libc | Status | Tested on |
 | --- | --- | --- | --- |
-| Ubuntu 26.04.1 LTS | glibc | tested, on Bun 1.4.4 only | dev machine, WSL |
+| Ubuntu 26.04.1 LTS | glibc | tested, on Bun 1.5.0 only | dev machine, WSL |
 
 - **glibc baseline (workspace: 2.28): unaffected.** The package is source only; no binary is built
   or shipped. Its floor is the runtime's own.
@@ -63,6 +63,8 @@ machine, and only `host.js` is tested per operating system (workspace letter H39
 
 ## Results (newest first; one line per run)
 
+- 2026-12-22, Bun 1.5.0: `host.js --self-check` passed and the suite 151 of 151, on win-x64 and on
+  linux-x64 (Ubuntu 26.04.1 LTS under WSL).
 - 2026-11-30, `host.js --self-check`: passed on win-x64 (Bun 1.4.5, Node 22, Deno 2.9.8) and on
   linux-x64 (Ubuntu 26.04.1 LTS under WSL, Bun 1.4.4). Suite on that Ubuntu, Bun 1.4.4: 151 of 151 (73 of 73 before the review).
 

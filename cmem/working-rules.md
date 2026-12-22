@@ -87,7 +87,7 @@ this file is silent, the floor applies. Written 2026-10-12 (letter H6).
     They move at the first session after the owner installs a newer Bun, gate first, never
     mid-release; `bun --version` is the measurement. A DATED test result that names a Bun (e.g.
     `check-browser.ts`'s "measured 2026-10-12 with Bun 1.4.3") stays until that test is re-run.
-    1.4.5, measured 2026-11-30 (its Linux archive's sha256 = the publisher's `SHASUMS256.txt`).
+    1.5.0, measured 2026-12-22 (its Linux archive's sha256 = the publisher's `SHASUMS256.txt`).
 12. 🔒 **Scratch space is bounded and cleaned by the session that used it** (owner, 2026-11-19,
     letter H43, workspace Tooling rule 15). Throwaway files go only in the session's own scratchpad
     folder, never another temp location; 200 MB per session folder. A one-time script is deleted
