@@ -1,10 +1,10 @@
 # STATE: universalWasmLoader-js
 
-Updated: 2026-12-22, the Bun pin merged to main; the workspace letters read
+Updated: 2026-12-22, the Bun pin and the attribution headers (H49) merged to main
 
 ## Version
 - Released: 2.0.3 on 2026-11-10 (SPEC 4.0.1), on JSR and npm, the same bytes, both with provenance
-- Working branch: `attribution-h49` (H49), not merged. `bun-1.5.0` was merged (`27729ba`), pushed and deleted on 2026-12-22.
+- Working branch: main. `bun-1.5.0` and `attribution-h49` were merged and deleted on 2026-12-22.
 
 ## Now
 - Letters read 2026-12-22. New since 2026-12-01: H49 (attribution: every source has a header now,
@@ -23,16 +23,15 @@ Updated: 2026-12-22, the Bun pin merged to main; the workspace letters read
 - Position: COMPLETE on 2026-12-01 at `0e0402f`: the five classes, SPEC 4.1.0's size limit and
   every below-floor note (R67–R81), each change re-reviewed by new agents until a round was empty
   in every class. Merged to `main` and pushed on 2026-12-01. The review gate REFUSES HEAD since
-  `bb5a5e1` (2026-12-22, two pin lines of `publish.yml`): that change is not reviewed.
+  `bb5a5e1` (2026-12-22): the Bun pin and H49's headers and gate (`45228d5`) are not reviewed.
 - Open issues: none accepted and unfixed. For the owner: the size limit's default and version.
 - Platforms passed at `0e0402f`, 2026-12-01: win-x64 (every gate of `release`; 151 tests on Bun,
   Node 22 / 24 / 26, Deno) and linux-x64 (Ubuntu under WSL, Bun).
 
 ## Next
-1. Merge `attribution-h49` (OW20; H49 is answered).
-2. A release, when the owner says so (the review of the changes since `0e0402f` first): the first
+1. A release, when the owner says so (the review of the changes since `0e0402f` first): the first
    real run of the publish-only workflow (OW2).
-3. macOS: `host.js --self-check` and the suite in a test clone (OW11).
+2. macOS: `host.js --self-check` and the suite in a test clone (OW11).
 
 ## Waiting on owner
 - The size limit's default and SPEC version, if not as chosen (OW12).

@@ -68,13 +68,13 @@ Last verified: 2026-11-30; OW1, OW2, OW9, OW12, OW14, OW20 and OW21 on 2026-12-2
   ([compat-gate.md](compat-gate.md)).
 - **OW17. Efficiency review: no benchmark is committed** (optional under the standard).
 - **OW20. H49: tests, fixtures and committed binaries carry attribution** (owner, 2026-12-11).
-  Done 2026-12-22 on branch `attribution-h49`; the owner chose the shipped files too. Binaries: 7
+  Done 2026-12-22 (`45228d5`); the owner chose the shipped files too. Binaries: 7
   `.wasm`, 68 to 533 bytes, no toolchain string in any; 5 from wasmtk (same licensor), 2 hand-written;
   no third-party notice needed. No copied upstream data. Sources without a header: 36 → 2, both
   exempt with a reason in `scripts/check-headers.ts`: `tests/init_check.wat` (stamped, copied by the
   ports) and `scripts/check-cmem.ts` (the workspace's tool, copied verbatim; its header is the
   workspace's to add). New: `bun run headers` in the gate, its self-test, `tests/PROVENANCE.md`.
-  Answered in H49 the same day. Left: merge to `main`.
+  Merged to `main` and answered in H49 the same day. Left: the review (OW1).
 - **OW21. C69 (wasmtk, a DRAFT): wasmtk 4.0.0 makes an exported `number` `f64`.** Every `s32` in the
   five wasmtk fixtures' `.wit` becomes `f64`. This repo acts first: when `v4.0.0` is released, run
   `scripts/regen-fixtures.ts` on a scratch clone at that tag, move the tests, publish the set; the nine
