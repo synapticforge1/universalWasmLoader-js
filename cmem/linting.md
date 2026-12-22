@@ -41,9 +41,12 @@ equivalent to `tsc`, is not adopted: this repo's own `check` script shadows the 
 - **Seven findings Biome did not have, all fixed in the code, none suppressed:** two rethrown errors
   now carry `cause` (`host.js`, `regen-fixtures.ts`); three first values nothing read; in the tests,
   an `async` function with nothing to await and an explicit `undefined`.
-- **Lost** (binaryang found no equivalent): `noShadowRestrictedNames`, `noUselessContinue`,
-  `noThisInStatic`, `noUselessStringRaw`, `noDynamicNamespaceImportAccess`, `noRedundantUseStrict`,
+- **Lost** (binaryang found no equivalent): `noUselessContinue`, `noThisInStatic`,
+  `noUselessStringRaw`, `noDynamicNamespaceImportAccess`, `noRedundantUseStrict`,
   `noStringCaseMismatch`. Nothing in this repo broke one on the day of the switch.
+- **NOT lost, though C73's letter lists it:** `noShadowRestrictedNames` is `no-shadow-restricted-names`
+  (S3D's answer). Bun has it on as a warning, which `--max-warnings 0` fails; probed 2026-12-22 on
+  1.5.0, the tree is clean under it. Nothing to add to `bunfig.toml`.
 - CI does not lint, so its pin does not decide this; a machine needs Bun 1.5.0 or later.
 
 ## Biome (history, 2026-10-13 to 2026-12-22; 2.5.15)

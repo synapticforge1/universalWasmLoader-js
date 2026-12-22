@@ -1,7 +1,7 @@
 # open-work.md: what is open, by ID
 
-Last verified: 2026-11-30; OW1, OW2, OW9, OW12, OW14, OW20 and OW21 on 2026-12-22. Open items only; details live in the linked files. Closed items are in
-[archive/closed-to-2026-11-30.md](archive/closed-to-2026-11-30.md).
+Last verified: 2026-11-30; OW1, OW2, OW9, OW12, OW14, OW21 and OW23 on 2026-12-22. Open items only; details live in the linked files. Closed items are in
+[archive/closed-to-2026-11-30.md](archive/closed-to-2026-11-30.md) and, since, [archive/closed-2026-12.md](archive/closed-2026-12.md).
 
 ## Open
 
@@ -10,10 +10,11 @@ Last verified: 2026-11-30; OW1, OW2, OW9, OW12, OW14, OW20 and OW21 on 2026-12-2
   below-floor note, re-reviewed the same way). Merged to `main` and pushed on the owner's
   "merge to main", 2026-12-01; the branch `review-2026-11-30` is deleted. Any change
   outside `cmem/` after `0e0402f` needs a review again ([review-process.md](review-process.md)).
-  The changes up to `ecd17e0` had theirs on 2026-12-22, complete: the Bun pin, OW20, OW22.
+  The changes up to `ecd17e0` had theirs on 2026-12-22, complete: the Bun pin, H49's headers (OW20), `bun lint` (OW22);
+  merged to `main` as `372fd4d` the same day.
 - **OW2. The changed `publish.yml` has not run a RELEASE on GitHub.** Its not-a-release path ran
   green on 2026-11-30 (run 46467949843 on `f677728`: the version job passed, the other four were
-  skipped), and again on 2026-12-22 (run 51111619933 on `27729ba`; the jobs that download Bun 1.5.0
+  skipped), and again on 2026-12-22 (run 51111619933 on `27729ba`, run 51138328624 on `372fd4d`; the jobs that download Bun 1.5.0
   were among the skipped, so CI has not used that pin yet). The release path was only rehearsed locally ([release.md](release.md)); its first real
   run is the next release. A re-run of a failed release (each job's skip) has never been needed:
   measure it at the first failure.
@@ -66,25 +67,11 @@ Last verified: 2026-11-30; OW1, OW2, OW9, OW12, OW14, OW20 and OW21 on 2026-12-2
 - **OW16. The compatibility gate's consumer half** (H6 rule 3): no known consumer runs a suite
   ([compat-gate.md](compat-gate.md)).
 - **OW17. Efficiency review: no benchmark is committed** (optional under the standard).
-- **OW20. H49: tests, fixtures and committed binaries carry attribution** (owner, 2026-12-11).
-  Done 2026-12-22 (`45228d5`); the owner chose the shipped files too. Binaries: 7
-  `.wasm`, 68 to 533 bytes, no toolchain string in any; 5 from wasmtk (same licensor), 2 hand-written;
-  no third-party notice needed. No copied upstream data. Sources without a header: 36 → 2, both
-  exempt with a reason in `scripts/check-headers.ts`: `tests/init_check.wat` (stamped, copied by the
-  ports) and `scripts/check-cmem.ts` (the workspace's tool, copied verbatim; its header is the
-  workspace's to add). New: `bun run headers` in the gate, its self-test, `tests/PROVENANCE.md`.
-  Merged to `main` and answered in H49 the same day. Reviewed (OW1).
 - **OW21. C69 (wasmtk, a DRAFT): wasmtk 4.0.0 makes an exported `number` `f64`.** Every `s32` in the
   five wasmtk fixtures' `.wit` becomes `f64`. This repo acts first: when `v4.0.0` is released, run
   `scripts/regen-fixtures.ts` on a scratch clone at that tag, move the tests, publish the set; the nine
   ports copy it. Not released on 2026-12-22 (newest tag `v3.0.0`). OW4 and OW5 fit the same re-stamp.
 
-- **OW22. C73: `bun lint` in place of Biome** (binaryang, 2026-12-22; owner). Done the same day on the
-  branch `review-2026-12-22`, merged 2026-12-22: [linting.md](linting.md). Two lines of the shipped `host.js`
-  changed (a rethrown error carries `cause`; an unread first value gone). 32 packages in the lockfile
-  → 23. Reviewed (OW1). Left: the
-  answer in C73 with the commit and one more trap: on a Bun below 1.5.0 `bun lint` inside a `lint`
-  script is the script itself, without end; our canary goes first and refuses such a Bun.
 - **OW23. Below-floor notes of the review of 2026-12-22, not applied:** `host.js --self-check` removes its
   temp folder with a plain `rm`, which could fail on an exFAT temp folder (inferred, not seen);
   `check-headers.ts --fix` would write through a tracked symlink (none exists); no self-test covers
