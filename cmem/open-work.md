@@ -10,8 +10,7 @@ Last verified: 2026-11-30; OW1, OW2, OW9, OW12, OW14, OW20 and OW21 on 2026-12-2
   below-floor note, re-reviewed the same way). Merged to `main` and pushed on the owner's
   "merge to main", 2026-12-01; the branch `review-2026-11-30` is deleted. Any change
   outside `cmem/` after `0e0402f` needs a review again ([review-process.md](review-process.md)).
-  Waiting for one: `bb5a5e1` (2026-12-22), the Bun 1.5.0 version and sha256 in `publish.yml`, and
-  OW20's headers (two comment lines in the 10 shipped files, the new gate script), and OW22.
+  The changes up to `ecd17e0` had theirs on 2026-12-22, complete: the Bun pin, OW20, OW22.
 - **OW2. The changed `publish.yml` has not run a RELEASE on GitHub.** Its not-a-release path ran
   green on 2026-11-30 (run 46467949843 on `f677728`: the version job passed, the other four were
   skipped), and again on 2026-12-22 (run 51111619933 on `27729ba`; the jobs that download Bun 1.5.0
@@ -74,7 +73,7 @@ Last verified: 2026-11-30; OW1, OW2, OW9, OW12, OW14, OW20 and OW21 on 2026-12-2
   exempt with a reason in `scripts/check-headers.ts`: `tests/init_check.wat` (stamped, copied by the
   ports) and `scripts/check-cmem.ts` (the workspace's tool, copied verbatim; its header is the
   workspace's to add). New: `bun run headers` in the gate, its self-test, `tests/PROVENANCE.md`.
-  Merged to `main` and answered in H49 the same day. Left: the review (OW1).
+  Merged to `main` and answered in H49 the same day. Reviewed (OW1).
 - **OW21. C69 (wasmtk, a DRAFT): wasmtk 4.0.0 makes an exported `number` `f64`.** Every `s32` in the
   five wasmtk fixtures' `.wit` becomes `f64`. This repo acts first: when `v4.0.0` is released, run
   `scripts/regen-fixtures.ts` on a scratch clone at that tag, move the tests, publish the set; the nine
@@ -83,7 +82,13 @@ Last verified: 2026-11-30; OW1, OW2, OW9, OW12, OW14, OW20 and OW21 on 2026-12-2
 - **OW22. C73: `bun lint` in place of Biome** (binaryang, 2026-12-22; owner). Done the same day on the
   local branch `review-2026-12-22`, not merged: [linting.md](linting.md). Two lines of the shipped `host.js`
   changed (a rethrown error carries `cause`; an unread first value gone). 32 packages in the lockfile
-  → 23. Left: the review, the merge, the answer in C73 with the commit.
+  → 23. Reviewed (OW1). Left: the merge, then the
+  answer in C73 with the commit and one more trap: on a Bun below 1.5.0 `bun lint` inside a `lint`
+  script is the script itself, without end; our canary goes first and refuses such a Bun.
+- **OW23. Below-floor notes of the review of 2026-12-22, not applied:** `host.js --self-check` removes its
+  temp folder with a plain `rm`, which could fail on an exFAT temp folder (inferred, not seen);
+  `check-headers.ts --fix` would write through a tracked symlink (none exists); no self-test covers
+  the canary's CALL of its version check, only the check itself and the script's order.
 
 ## To hand over (not this repo's to fix)
 

@@ -63,6 +63,7 @@ machine, and only `host.js` is tested per operating system (workspace letter H39
 
 ## Results (newest first; one line per run)
 
+- 2026-12-22, `ecd17e0`, after the review: the same on both; on win-x64 also Node 22 / 24 / 26 and Deno 2.9.9.
 - 2026-12-22, Bun 1.5.0: `host.js --self-check` passed and the suite 151 of 151, on win-x64 and on
   linux-x64 (Ubuntu 26.04.1 LTS under WSL).
 - 2026-11-30, `host.js --self-check`: passed on win-x64 (Bun 1.4.5, Node 22, Deno 2.9.8) and on
