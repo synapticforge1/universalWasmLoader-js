@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Jon Marcum
+// SPDX-License-Identifier: MIT
 /**
  * The host gate (workspace letter H39, owner 2026-11-19): every call the shipped loader makes to
  * the system it runs on lives in ONE module, `host.js`. This fails when any other shipped `.js`

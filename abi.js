@@ -1,4 +1,6 @@
 // @ts-self-types="./abi.d.ts"
+// Copyright (c) 2026 Jon Marcum
+// SPDX-License-Identifier: MIT
 /** @import { WitFunc } from "./wit-parser.js" */
 
 /**

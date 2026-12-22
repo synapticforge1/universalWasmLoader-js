@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Jon Marcum
+// SPDX-License-Identifier: MIT
 /**
  * Is a script the program being run, or only imported? Kept in one place because the plain
  * comparison of `import.meta.url` with `argv[1]` is wrong under Node through a symlink or junction:

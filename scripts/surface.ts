@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Jon Marcum
+// SPDX-License-Identifier: MIT
 /**
  * The package SURFACE — what consumers can depend on — generated, never hand-written
  * (compatibility gate Rule 1, workspace `layout-and-packaging.md`; letter H6, 2026-10-12).

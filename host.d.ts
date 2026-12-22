@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Jon Marcum
+// SPDX-License-Identifier: MIT
 /**
  * Every call this loader makes to the system it runs on: reading a `file:` URL from disk and
  * fetching any other URL. See `host.js`.

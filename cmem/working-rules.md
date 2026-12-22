@@ -36,7 +36,7 @@ this file is silent, the floor applies. Written 2026-10-12 (letter H6).
 
 - **Every gate runs locally; CI only publishes** (🔒 owner, 2026-11-17, letter H37 (e); there is
   no `ci.yml` since 2026-11-30). Before a commit: `bun run gate` (`check`, `lint`, `manifest`,
-  `surface --check`, `fixtures`, `host`, `browser`, `test`). Before a push of code, and always in
+  `surface --check`, `fixtures`, `host`, `headers`, `browser`, `test`). Before a push of code, and always in
   `bun run release`: also `privacy`, `licences`, `host:selfcheck`, `gates:selftest`, `compat:selftest`, `release:selftest`,
   `compat`, `npm:prove`, `publish:dry`, `cmem`, `lts` (every Node LTS line) and `test:deno`.
   Run on the COMMITTED tree, after the last edit.
@@ -46,6 +46,10 @@ this file is silent, the floor applies. Written 2026-10-12 (letter H6).
   [compat-gate.md](compat-gate.md); it commits `bump to vX.Y.Z` itself). An intended
   surface change re-baselines `api-surface.json` in its own commit, with the reason, first.
 - **Invert every new test or gate** before trusting it, in a scratch copy where possible.
+- 🔒 **Every committed source opens with the two header lines** (copyright, SPDX), the shipped files
+  too (owner, 2026-12-11 and 2026-12-22, letter H49). `bun run headers` checks, `--fix` adds them;
+  its `EXEMPT` list gives each exception's reason. Copied or generated test data is described in
+  `tests/PROVENANCE.md`; code taken from a third party also needs that party's notice.
 
 ## Tooling (workspace hard rules, 🔒 2026-09-19/20; Bun form since 2026-10-12)
 

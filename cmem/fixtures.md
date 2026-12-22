@@ -8,7 +8,7 @@ built them, the git blob id of each source, and the sha256 of every fixture file
   must be clean, and must be a scratch clone, never the sibling repo (Deno writes into the tree
   it runs in). It builds the five `wasmtk modc` fixtures, deletes `modc`'s intermediate `.wat`
   files, and rewrites the stamp. `init_check.wat` / `.wasm` are hand-written here; they are
-  stamped, never regenerated.
+  stamped, never regenerated. Then read `tests/PROVENANCE.md` again: it must still be true.
 - **Verify:** `bun run fixtures` (in `bun run gate` and CI) fails on a byte difference or on an
   unstamped `.wasm` / `.wit` / `.wat` in `tests/`. Inverted 2026-10-12 (one flipped byte + one
   stray `.wit` → both named, exit 1).

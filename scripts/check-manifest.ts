@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Jon Marcum
+// SPDX-License-Identifier: MIT
 /**
  * jsr.json is the package's ONE manifest (Bun migration, 2026-10-12). Fails when:
  *

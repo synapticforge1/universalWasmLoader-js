@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Jon Marcum
+// SPDX-License-Identifier: MIT
 export type WitType = "s32" | "s64" | "f32" | "f64" | "bool" | "string";
 
 export interface WitParam {

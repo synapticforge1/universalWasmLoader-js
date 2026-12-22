@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Jon Marcum
+// SPDX-License-Identifier: MIT
 /**
  * Self-test of the release gates that judge by rule, not by running the product (workspace
  * best-practices 2.1: a gate that has never failed has not been shown to gate anything):
@@ -18,6 +20,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { EXEMPT, HEADER, hasHeader, check as headerCheck, marker, withHeader } from "./check-headers.ts";
 import { codeOnly, HOST, check as hostCheck, violations } from "./check-host.ts";
 import { type Inventory, installedLicence, check as licenceCheck, lockedPackages } from "./check-licences.ts";
 import { findLeaks, mask, parseArgs, privateFilesTracked, textOf } from "./check-privacy.ts";
@@ -143,6 +146,51 @@ test("privacy: UTF-16 text is read (LE without a mark, BE with one)", () => {
   const le = Buffer.from(drive, "utf16le");
   const be = Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from(drive, "utf16le").swap16()]);
   return findLeaks("f", textOf(le)).length > 0 && findLeaks("f", textOf(be)).length > 0;
+});
+// ── check-headers.ts ─────────────────────────────────────────────────────────────────────────
+const headed = (mark: string) => `${HEADER.map((h) => `${mark} ${h}`).join("\n")}\n`;
+test("headers: sources are read; data, generated files and the exempt are not", () =>
+  ["a.js", "a.d.ts", "scripts/npm/b.ts", "c.mjs", "d.cjs"].every((f) => marker(f) === "//") && marker("math.wat") === ";;" &&
+  ["a.json", "a.wit", "a.wasm", "a.md", ".github/workflows/publish.yml", ...Object.keys(EXEMPT)].every((f) => marker(f) === null));
+test("headers: on top, or under a #! line and the types pragma, CRLF too", () =>
+  hasHeader(`${headed("//")}x\n`, "//") && hasHeader(`#!/usr/bin/env bun\n${headed("//")}x\n`, "//") &&
+  hasHeader(`// @ts-self-types="./a.d.ts"\n${headed("//")}x\n`, "//") && hasHeader(headed("//").replaceAll("\n", "\r\n"), "//"));
+test("headers: missing, half, lower down, another licence, another owner or marker is not a header", () =>
+  !hasHeader("", "//") && !hasHeader(`// ${HEADER[0]}\nx\n`, "//") && !hasHeader(`// ${HEADER[1]}\nx\n`, "//") &&
+  !hasHeader(`x\n${headed("//")}`, "//") && !hasHeader(`// ${HEADER[0]}\n// ${HEADER[1]} OR Apache-2.0\n`, "//") &&
+  !hasHeader(`// Copyright (c) 2026 Someone Else\n// ${HEADER[1]}\n`, "//") && !hasHeader(headed("//"), ";;"));
+test("headers: the fix puts them in place, keeps the rest, and runs twice without a change", () => {
+  const pragma = '// @ts-self-types="./a.d.ts"\n';
+  const once = withHeader(`${pragma}/** doc */\n`, "//");
+  return once === `${pragma}${headed("//")}/** doc */\n` && withHeader(once, "//") === once && withHeader("(module)\n", ";;") === `${headed(";;")}(module)\n`;
+});
+test("headers: tracked and new files are read, ignored ones are not; the fix repairs them", () => {
+  const d = scratch();
+  git(d, "init", "-q");
+  writeFileSync(join(d, ".gitignore"), "ignored.ts\n");
+  writeFileSync(join(d, "good.ts"), `${headed("//")}x;\n`);
+  writeFileSync(join(d, "tracked.js"), "x;\n");
+  git(d, "add", "good.ts", "tracked.js");
+  writeFileSync(join(d, "new.wat"), "(module)\n");
+  writeFileSync(join(d, "ignored.ts"), "x;\n");
+  const before = headerCheck(d);
+  headerCheck(d, true);
+  const after = headerCheck(d);
+  return before.files.length === 3 && before.problems.map((p) => p.split(":")[0]).sort().join() === "new.wat,tracked.js" &&
+    after.problems.length === 0 && readFileSync(join(d, "ignored.ts"), "utf8") === "x;\n";
+});
+test("headers: nothing to read, or no repository, is a problem", () => {
+  const d = scratch();
+  const none = headerCheck(d).problems;
+  git(d, "init", "-q");
+  const empty = headerCheck(d).problems;
+  return none.length === 1 && /git ls-files failed/.test(none[0] as string) && empty.length === 1 && /no source file was read/.test(empty[0] as string);
+});
+test("headers: the lines agree with LICENSE and jsr.json, and every exempt file exists", () => {
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const licence = (JSON.parse(readFileSync(join(root, "jsr.json"), "utf8")) as { license: string }).license;
+  return readFileSync(join(root, "LICENSE"), "utf8").includes(HEADER[0]) && HEADER[1] === `SPDX-License-Identifier: ${licence}` &&
+    Object.keys(EXEMPT).every((f) => readFileSync(join(root, f), "utf8").length > 0);
 });
 // ── check-host.ts ────────────────────────────────────────────────────────────────────────────
 const hits = (src: string) => violations("f.js", src).map((v) => v.replace(/^f\.js:\d+: /, "").replace(` outside ${HOST}`, "")).join();

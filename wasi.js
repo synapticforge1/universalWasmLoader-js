@@ -1,4 +1,6 @@
 // @ts-self-types="./wasi.d.ts"
+// Copyright (c) 2026 Jon Marcum
+// SPDX-License-Identifier: MIT
 /**
  * Minimal WASI Preview 1 shim (SPEC §10).
  *

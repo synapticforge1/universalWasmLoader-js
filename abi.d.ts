@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Jon Marcum
+// SPDX-License-Identifier: MIT
 import type { WitFunc } from "./wit-parser.js";
 
 export interface ImportEnvResult {

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Jon Marcum
+// SPDX-License-Identifier: MIT
 /**
  * Regenerate the reference fixtures from ONE `wasmtk modc` run and stamp them (workspace letter
  * H7 / divergence S4, 2026-10-12). This repo's `tests/` is the reference set every other loader

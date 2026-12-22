@@ -1,4 +1,6 @@
 // @ts-self-types="./host.d.ts"
+// Copyright (c) 2026 Jon Marcum
+// SPDX-License-Identifier: MIT
 /**
  * Every call this loader makes to the system it runs on, in one place (workspace letter H39,
  * owner 2026-11-19: "all of the OS/platform specifics lives in one place"). Two calls: reading a

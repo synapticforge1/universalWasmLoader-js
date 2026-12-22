@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Jon Marcum
+// SPDX-License-Identifier: MIT
 /**
  * The npm package, built into `dist/` (owner, 2026-10-21: "setup an npm repository just as we did
  * for binaryang"; JSR stays the source). Nothing here publishes. Modelled on binaryang's

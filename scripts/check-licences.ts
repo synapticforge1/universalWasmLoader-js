@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Jon Marcum
+// SPDX-License-Identifier: MIT
 /**
  * The licence gate (workspace review standard § 10: "the licence inventory against an allowlist"
  * is a gate, run locally). The inventory is `licences.json`, at the repository root:

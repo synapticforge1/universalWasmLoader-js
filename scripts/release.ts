@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Jon Marcum
+// SPDX-License-Identifier: MIT
 /**
  * The local half of a release (workspace `release-process.md` § 5, U4; owner 2026-11-10): after
  * `bun run bump <level>` has committed `bump to vX.Y.Z`, this checks everything that can be checked

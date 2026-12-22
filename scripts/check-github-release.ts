@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Jon Marcum
+// SPDX-License-Identifier: MIT
 /**
  * Self-test of `scripts/github-release.ts` (`tag` and `page`) against a mock GitHub REST API on a
  * local `node:http` server (workspace letters H30 / H32 / H33, 2026-11-10). Every refusal path is

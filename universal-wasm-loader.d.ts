@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Jon Marcum
+// SPDX-License-Identifier: MIT
 /**
  * Flat, camelCase map of host functions the WASM module may import (call back into).
  *
