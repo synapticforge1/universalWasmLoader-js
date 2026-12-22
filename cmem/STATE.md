@@ -4,7 +4,7 @@ Updated: 2026-12-22, the Bun pin and the attribution headers (H49) merged to mai
 
 ## Version
 - Released: 2.0.3 on 2026-11-10 (SPEC 4.0.1), on JSR and npm, the same bytes, both with provenance
-- Working branch: main. `bun-1.5.0` and `attribution-h49` were merged and deleted on 2026-12-22.
+- Working branch: `review-2026-12-22` (local; the review, and C73). `bun-1.5.0` and `attribution-h49` were merged and deleted on 2026-12-22.
 
 ## Now
 - Letters read 2026-12-22. New since 2026-12-01: H49 (attribution: every source has a header now,
@@ -19,7 +19,8 @@ Updated: 2026-12-22, the Bun pin and the attribution headers (H49) merged to mai
   that change is reviewed.
 
 ## Review
-- Run for: the next release (none scheduled)
+- Run for: the next release (none scheduled). IN PROGRESS since 2026-12-22 on `review-2026-12-22`: the
+  changes since `0e0402f`, `bun lint` in place of Biome (C73, OW22) among them.
 - Position: COMPLETE on 2026-12-01 at `0e0402f`: the five classes, SPEC 4.1.0's size limit and
   every below-floor note (R67–R81), each change re-reviewed by new agents until a round was empty
   in every class. Merged to `main` and pushed on 2026-12-01. The review gate REFUSES HEAD since

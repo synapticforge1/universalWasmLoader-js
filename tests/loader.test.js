@@ -36,6 +36,12 @@ import { parseWit } from "../wit-parser.js";
 import { readFileUrl } from "../host.js";
 import { buildWasiShim } from "../wasi.js";
 
+/**
+ * How a test removes its scratch folder. With retries: on exFAT under Windows a folder can still read
+ * as not empty just after its files are gone (ENOTEMPTY in 8 of 40 loaded runs, 2026-12-22; none on NTFS).
+ */
+const REMOVE = { recursive: true, force: true, maxRetries: 10, retryDelay: 50 };
+
 /** @param {string} name */
 const fixture = (name) => new URL(`./${name}`, import.meta.url);
 
@@ -330,7 +336,7 @@ describe("SPEC 4.0.0 §2 — only an ABSENT .wit means raw exports", () => {
       await assertRejects(wasmImport(pathToFileURL(join(dir, "math_50.wasm"))), (/** @type {Error} */ e) =>
         e.message.includes("invalid .wit") && e.message.includes('malformed parameter "a: s32 b: s32" in export add'));
     } finally {
-      await rm(dir, { recursive: true, force: true });
+      await rm(dir, REMOVE);
     }
   });
   it("a WIT export the module does not export throws at load", async () => {
@@ -693,7 +699,7 @@ describe("SPEC 4.0.0 §4 — host callback return values are checked", () => {
     ["2 ** 31 (s32)", "combine", { envAdd: () => 2 ** 31 }, "returned 2147483648 (number); expected an integer number in [-2147483648, 2147483647]"],
     ["true (s32)", "combine", { envAdd: () => true }, "returned true (boolean); expected an integer number in [-2147483648, 2147483647]"],
     ["17n (s32)", "combine", { envAdd: () => 17n }, "returned 17n; expected an integer number in [-2147483648, 2147483647]"],
-    ["a Promise (async)", "scale", { envMul: async () => 12 }, 'host callback envMul (WIT import "env-mul" -> f64) returned a Promise; host callbacks must be synchronous (WASM cannot await)'],
+    ["a Promise", "scale", { envMul: () => Promise.resolve(12) }, 'host callback envMul (WIT import "env-mul" -> f64) returned a Promise; host callbacks must be synchronous (WASM cannot await)'],
   ];
   for (const [label, call, override, tail] of cases) {
     it(`${label} is refused when the module calls it`, async () => {
@@ -771,7 +777,7 @@ async function withScratch(/** @type {(dir: string) => Promise<void>} */ fn) {
   try {
     await fn(dir);
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, REMOVE);
   }
 }
 /** The root `math.wasm`: `calculate(a, b)` = a * b + 10, and a `version` global of 1. */
@@ -837,6 +843,10 @@ describe("wasmPath — what is accepted", () => {
       await assertRejects(readFileUrl(url), refused);
       await assertRejects(wasmImport(url), refused);
     }
+    // A URL the runtime itself cannot turn into a file name: its own error is kept as the cause.
+    await assertRejects(readFileUrl(new URL("file:///C:/a%2Fb.wasm")), (/** @type {Error} */ e) =>
+      e.message.startsWith("a file: URL that names no local file is not read (") && e.cause instanceof Error &&
+      e.message.includes(e.cause.message));
   });
   it("a file: URL naming a host is refused, naming the URL: no network path is opened", async () => {
     await assertRejects(wasmImport(new URL("file://server.invalid/share/m.wasm")), (/** @type {Error} */ e) =>
@@ -1043,7 +1053,8 @@ describe("createSingleton and InstancePool — a failed load is not kept", () =>
     pool.release(a);
     pool.release(/** @type {any} */ ({}));
     const b = await pool.acquire();
-    let second = /** @type {unknown} */ (undefined);
+    /** @type {unknown} */
+    let second;
     const waiting = pool.acquire().then((c) => {
       second = c;
     });

@@ -13,7 +13,7 @@ Read STATE.md first. Open another file only when the task matches its line.
 - [npm.md](npm.md): when the npm package, its build or its publish job is the subject
 - [review-process.md](review-process.md): only during a review; this repo's slots in the standard
 - [platforms.md](platforms.md): when a task touches a platform, an engine or `host.js`
-- [linting.md](linting.md): when `tsc` or Biome reports something, or a lint rule is in question
+- [linting.md](linting.md): when `tsc` or `bun lint` reports something, or a lint rule is in question
 - [bun-migration.md](bun-migration.md): when a Deno-era leftover or the Bun toolchain is in question
 - [best-practices.md](best-practices.md): this repo's own method rules (§ L)
 - [best-practices-shared.md](best-practices-shared.md): the workspace's ★ rules, a stamped copy; never edited here

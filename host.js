@@ -53,11 +53,12 @@ export async function readFileUrl(url) {
   const { fileURLToPath } = await import("node:url");
   // A URL the runtime cannot turn into a file name at all (Deno drops the extra slashes and then
   // finds no drive) is refused here too, by name, before anything is opened.
-  let name = "";
+  /** @type {string} */
+  let name;
   try {
     name = fileURLToPath(url);
   } catch (e) {
-    throw new Error(`a file: URL that names no local file is not read (${e instanceof Error ? e.message : String(e)})`);
+    throw new Error(`a file: URL that names no local file is not read (${e instanceof Error ? e.message : String(e)})`, { cause: e });
   }
   if (url.pathname.startsWith("//") || /^[\\/]{2}/.test(name)) {
     throw new Error("a file: URL whose path names a host is not read: only local files");

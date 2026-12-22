@@ -102,7 +102,7 @@ export function install(from: string, to: string, names: string[]): void {
         (stuck.some((s) => !s.endsWith("(new, could not be removed)"))
           ? " (a replaced file is beside its target as <name>.old)"
           : "");
-    throw new Error(`the fixtures could not be replaced (${reason}); ${state}`);
+    throw new Error(`the fixtures could not be replaced (${reason}); ${state}`, { cause: e });
   }
   for (const n of moved) rmSync(old(n), { force: true });
 }

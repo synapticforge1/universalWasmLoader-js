@@ -99,7 +99,7 @@ headless Chrome 156, Edge 157, Firefox 159, ESR 153: the 58 tests that need no N
 (2026-10-26), 63 → 73 (2026-11-07). The fixtures are
 the stamped reference set every port copies, regenerated 2026-10-12 from wasmtk `f50c8e4` and
 re-stamped byte-identical twice as wasmtk rewrote its history: 2026-10-26, and 2026-11-30 from
-`5ea819768c21` ([fixtures.md](fixtures.md)). The shipped `.js` is type-checked (`checkJs`) and linted by Biome
+`5ea819768c21` ([fixtures.md](fixtures.md)). The shipped `.js` is type-checked (`checkJs`) and linted (`bun lint` since 2026-12-22)
 since 2026-10-13 ([linting.md](linting.md)).
 
 ## Release flow

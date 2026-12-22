@@ -1,11 +1,10 @@
-# Linting and type checking (2026-10-13)
+# Linting and type checking
 
-🔒 Owner, 2026-10-13: TypeScript covers what it can; **Biome** replaces `deno lint` ("Biome has
-better backing. We will use that."), and **binaryang and wasmtk make the same switch** ("We are
-making the same switch for those projects also"), each in its own session, with this file as
-the reference (measured 2026-11-07: binaryang has switched; wasmtk has not — [open-work.md](open-work.md)). Bun 1.4.3 has no linter (`bun lint` outside a project:
-"Script not found"); it has `bun check`, a type checker equivalent to `tsc` (not adopted: this
-repo's own `check` script shadows the name; unmeasured).
+🔒 Owner: TypeScript covers what it can (2026-10-13); **`bun lint`**, built into Bun since 1.5.0,
+does the rest since 2026-12-22, one dependency fewer (workspace letter C73, from binaryang: "the
+other projects can benefit from this effort and they can also eliminate an added dependency"). It
+replaced Biome, which had replaced `deno lint` on 2026-10-13. `bun check`, a type checker
+equivalent to `tsc`, is not adopted: this repo's own `check` script shadows the name; unmeasured.
 
 ## TypeScript (`bun run check` = `tsc -p tsconfig.json`)
 
@@ -26,7 +25,26 @@ repo's own `check` script shadows the name; unmeasured).
   CI did (2026-11-07 / 2026-10-26): `fetch(url, { signal })` with a possibly-`undefined` signal,
   and `split(";")[0]` — pass `null` / use an index-free form.
 
-## Biome (`bun run lint` = `biome lint`, 2.5.15 pinned)
+## `bun lint` (`bun run lint` = `bun lint --max-warnings 0 .`, then the canary)
+
+- **Rules:** `bunfig.toml` § `[lint.rules]`: Bun's defaults, plus what they leave out of Biome's
+  recommended set and our opt-ins, as errors. An unknown rule name is an error (exit 2).
+- **Scope:** every source git does not ignore, 36 files on 2026-12-22: Biome's 35 and the canary's script.
+- ⚠️ **Warnings alone exit 0** without `--max-warnings 0`. ⚠️ The `lint` script shadows `bun lint` on
+  the command line: `bun lint --no-script` is the linter.
+- **The canary** (`scripts/check-lint-canary.ts`) runs after every lint: eight rules must fire as
+  errors, four of them turned on only by `bunfig.toml`. It lints from standard input, so it writes no
+  file. `gates:selftest` shows it fails with a rule off and without `bunfig.toml`. On day one it
+  found `no-explicit-any` only a warning in Bun; Biome had it as an error, and so has `bunfig.toml`.
+- **Seven findings Biome did not have, all fixed in the code, none suppressed:** two rethrown errors
+  now carry `cause` (`host.js`, `regen-fixtures.ts`); three first values nothing read; in the tests,
+  an `async` function with nothing to await and an explicit `undefined`.
+- **Lost** (binaryang found no equivalent): `noShadowRestrictedNames`, `noUselessContinue`,
+  `noThisInStatic`, `noUselessStringRaw`, `noDynamicNamespaceImportAccess`, `noRedundantUseStrict`,
+  `noStringCaseMismatch`. Nothing in this repo broke one on the day of the switch.
+- CI does not lint, so its pin does not decide this; a machine needs Bun 1.5.0 or later.
+
+## Biome (history, 2026-10-13 to 2026-12-22; 2.5.15)
 
 `biome.json`: linter only (formatter and assist OFF, so no reformatting churn); scope `*.js`,
 `*.d.ts`, `scripts/**/*.ts`, `tests/*.js` — never `cmem/` or fixtures. Rules: `"preset":

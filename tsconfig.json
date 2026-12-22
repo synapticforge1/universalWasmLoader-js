@@ -7,7 +7,7 @@
   // An import of "./x.js" resolves to x.d.ts first, so the shipped modules see each other through
   // the PUBLISHED types, as a consumer does.
   //
-  // Lint-like flags (owner, 2026-10-13: TypeScript covers what it can; Biome does the rest):
+  // Lint-like flags (owner, 2026-10-13: TypeScript covers what it can; the linter, `bun lint` since 2026-12-22, does the rest):
   // noUnusedLocals, noUnusedParameters, allowUnreachableCode/allowUnusedLabels false,
   // noImplicitOverride.
   //

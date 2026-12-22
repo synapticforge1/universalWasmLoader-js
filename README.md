@@ -304,16 +304,16 @@ that did not parse (a long value or piece may be cut); it goes only to your own 
 
 ## Development
 
-Bun is the development runtime; the code and tests also run on Node and Deno.
+Bun 1.5.0 or later is the development runtime; the code and tests also run on Node and Deno.
 
 ```sh
-bun install          # dev dependencies (TypeScript, @types/node, Biome); the tests need none
-bun run gate         # type check (incl. the shipped JS), Biome lint, manifest, API-surface
+bun install          # dev dependencies (TypeScript, @types/node); the tests need none
+bun run gate         # type check (incl. the shipped JS), `bun lint`, manifest, API-surface
                      # snapshot, fixture stamp, host gate, licence headers, browser check,
                      # tests on Bun
 bun run compat       # API floor since the last release + that release's tests on this code
 bun run privacy      # no secret, personal address or machine path in any tracked file
-bun run gates:selftest    # the review, privacy, host, header and npm-digest gates, each shown able to fail
+bun run gates:selftest    # the review, privacy, host, header, lint and npm-digest gates, each shown able to fail
 bun run release:selftest  # the release script (GitHub REST API) against a mock API
 bun run test:node    # the same tests on Node   (node --test; needs Node on PATH, see below)
 bun run test:deno    # the same tests on Deno   (deno test)

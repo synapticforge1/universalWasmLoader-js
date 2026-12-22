@@ -11,7 +11,7 @@ Last verified: 2026-11-30; OW1, OW2, OW9, OW12, OW14, OW20 and OW21 on 2026-12-2
   "merge to main", 2026-12-01; the branch `review-2026-11-30` is deleted. Any change
   outside `cmem/` after `0e0402f` needs a review again ([review-process.md](review-process.md)).
   Waiting for one: `bb5a5e1` (2026-12-22), the Bun 1.5.0 version and sha256 in `publish.yml`, and
-  OW20's headers (two comment lines in the 10 shipped files, the new gate script).
+  OW20's headers (two comment lines in the 10 shipped files, the new gate script), and OW22.
 - **OW2. The changed `publish.yml` has not run a RELEASE on GitHub.** Its not-a-release path ran
   green on 2026-11-30 (run 46467949843 on `f677728`: the version job passed, the other four were
   skipped), and again on 2026-12-22 (run 51111619933 on `27729ba`; the jobs that download Bun 1.5.0
@@ -80,8 +80,13 @@ Last verified: 2026-11-30; OW1, OW2, OW9, OW12, OW14, OW20 and OW21 on 2026-12-2
   `scripts/regen-fixtures.ts` on a scratch clone at that tag, move the tests, publish the set; the nine
   ports copy it. Not released on 2026-12-22 (newest tag `v3.0.0`). OW4 and OW5 fit the same re-stamp.
 
+- **OW22. C73: `bun lint` in place of Biome** (binaryang, 2026-12-22; owner). Done the same day on the
+  local branch `review-2026-12-22`, not merged: [linting.md](linting.md). Two lines of the shipped `host.js`
+  changed (a rethrown error carries `cause`; an unread first value gone). 32 packages in the lockfile
+  → 23. Left: the review, the merge, the answer in C73 with the commit.
+
 ## To hand over (not this repo's to fix)
 
-- **wasmtk and Biome** (🔒 owner, 2026-10-13: "We are making the same switch for those projects
+- **wasmtk has no linter** (🔒 owner, 2026-10-13, of Biome then: "We are making the same switch for those projects
   also"). Measured 2026-11-30: wasmtk has no `biome.json` and no `lint` script. The reference is
-  [linting.md](linting.md): the rule map, the 5 opt-in rules, the `biome migrate` trap.
+  [linting.md](linting.md); since 2026-12-22 the linter is `bun lint` (C73, which does not address wasmtk).
