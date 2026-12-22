@@ -1,6 +1,6 @@
 # STATE: universalWasmLoader-js
 
-Updated: 2026-12-01, the review merged to main (owner: "merge to main")
+Updated: 2026-12-22, the Bun pin moved to 1.5.0
 
 ## Version
 - Released: 2.0.3 on 2026-11-10 (SPEC 4.0.1), on JSR and npm, the same bytes, both with provenance
@@ -13,7 +13,9 @@ Updated: 2026-12-01, the review merged to main (owner: "merge to main")
   on JSR, 14 on npm. Not released.
 - CI only publishes now. Every gate and suite runs in `bun run release`. The changed workflow has
   not run on GitHub yet (open-work.md OW2).
-- Bun 1.4.5 is the installed and pinned version.
+- Bun 1.5.0 is the installed and pinned version (moved 2026-12-22, every gate and suite green on it).
+  The pin is in `publish.yml`, which the review covers: once committed, the review gate refuses a
+  release until that change is reviewed.
 
 ## Review
 - Run for: the next release (none scheduled)
@@ -25,7 +27,7 @@ Updated: 2026-12-01, the review merged to main (owner: "merge to main")
   Node 22 / 24 / 26, Deno) and linux-x64 (Ubuntu under WSL, Bun).
 
 ## Next
-1. A release, when the owner says so: the first real run of the publish-only workflow (OW2).
+1. A release, when the owner says so (the Bun pin's review first): the first real run of the publish-only workflow (OW2).
 2. macOS: `host.js --self-check` and the suite in a test clone (OW11).
 
 ## Waiting on owner
